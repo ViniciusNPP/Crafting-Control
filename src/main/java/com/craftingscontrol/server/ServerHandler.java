@@ -1,0 +1,134 @@
+package com.craftingscontrol.server;
+
+import java.util.List;
+
+import com.google.gson.JsonParser;
+
+import net.minecraft.ChatFormatting;
+import net.minecraft.network.chat.Component;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.server.permissions.Permissions;
+
+import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
+import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
+
+import com.craftingscontrol.CraftingsControl;
+import com.craftingscontrol.net.Payloads;
+import com.craftingscontrol.recipe.CustomRecipe;
+import com.craftingscontrol.recipe.RecipeApplier;
+import com.craftingscontrol.recipe.RecipeBuilder;
+import com.craftingscontrol.recipe.RecipeStore;
+
+/** Logica do lado do servidor: permissao, salvar/apagar, aplicar e sincronizar. */
+public final class ServerHandler {
+	private ServerHandler() {
+	}
+
+	public static void register() {
+		// Reaplica as receitas quando o mundo/servidor inicia e depois de um /reload.
+		ServerLifecycleEvents.SERVER_STARTED.register(server -> RecipeApplier.apply(server, false));
+		ServerLifecycleEvents.END_DATA_PACK_RELOAD.register((server, resourceManager, success) -> {
+			if (success) {
+				RecipeApplier.apply(server, true);
+			}
+		});
+
+		ServerPlayNetworking.registerGlobalReceiver(Payloads.RequestList.TYPE, (payload, context) ->
+				sendList(context.player(), context.server()));
+
+		ServerPlayNetworking.registerGlobalReceiver(Payloads.Save.TYPE, (payload, context) -> {
+			ServerPlayer player = context.player();
+			MinecraftServer server = context.server();
+			if (!canEdit(server, player)) {
+				deny(player);
+				return;
+			}
+			try {
+				CustomRecipe recipe = CustomRecipe.fromJson(JsonParser.parseString(payload.json()).getAsJsonObject());
+				save(server, player, recipe, payload.replaces());
+			} catch (RuntimeException e) {
+				player.sendSystemMessage(Component.translatable("craftings_control.message.invalid", String.valueOf(e.getMessage()))
+						.withStyle(ChatFormatting.RED));
+			}
+		});
+
+		ServerPlayNetworking.registerGlobalReceiver(Payloads.Delete.TYPE, (payload, context) -> {
+			ServerPlayer player = context.player();
+			MinecraftServer server = context.server();
+			if (!canEdit(server, player)) {
+				deny(player);
+				return;
+			}
+			delete(server, player, payload.id());
+		});
+	}
+
+	/** Em mundo singleplayer qualquer um pode editar; em servidores, so quem tem nivel 2 (gamemaster). */
+	public static boolean canEdit(MinecraftServer server, ServerPlayer player) {
+		return server.isSingleplayer() || player.permissions().hasPermission(Permissions.COMMANDS_GAMEMASTER);
+	}
+
+	public static boolean canUseCommands(net.minecraft.commands.CommandSourceStack source) {
+		return source.getServer().isSingleplayer() || source.permissions().hasPermission(Permissions.COMMANDS_GAMEMASTER);
+	}
+
+	private static void deny(ServerPlayer player) {
+		player.sendSystemMessage(Component.translatable("craftings_control.message.no_permission").withStyle(ChatFormatting.RED));
+	}
+
+	/** Valida, salva, aplica e avisa todos os jogadores. Retorna {@code null} se deu certo, ou o erro. */
+	public static String trySave(MinecraftServer server, CustomRecipe recipe, String replacesId) {
+		RecipeBuilder.Built built = RecipeBuilder.build(server.registryAccess(), recipe);
+		if (!built.ok()) {
+			return built.error();
+		}
+		RecipeStore.upsert(recipe, replacesId);
+		RecipeApplier.apply(server, true);
+		broadcastList(server);
+		return null;
+	}
+
+	public static void save(MinecraftServer server, ServerPlayer player, CustomRecipe recipe, String replacesId) {
+		String error = trySave(server, recipe, replacesId);
+		if (error != null) {
+			player.sendSystemMessage(Component.translatable("craftings_control.message.invalid", error).withStyle(ChatFormatting.RED));
+		} else {
+			CraftingsControl.LOGGER.info("{} salvou a receita '{}'", player.getName().getString(), recipe.name());
+			player.sendSystemMessage(Component.translatable("craftings_control.message.saved", recipe.name()).withStyle(ChatFormatting.GREEN));
+		}
+	}
+
+	public static boolean tryDelete(MinecraftServer server, String idOrName) {
+		CustomRecipe found = RecipeStore.find(idOrName);
+		if (found == null) {
+			return false;
+		}
+		RecipeStore.delete(found.id());
+		RecipeApplier.apply(server, true);
+		broadcastList(server);
+		return true;
+	}
+
+	public static void delete(MinecraftServer server, ServerPlayer player, String id) {
+		if (tryDelete(server, id)) {
+			player.sendSystemMessage(Component.translatable("craftings_control.message.deleted", id).withStyle(ChatFormatting.YELLOW));
+		} else {
+			player.sendSystemMessage(Component.translatable("craftings_control.message.not_found", id).withStyle(ChatFormatting.RED));
+		}
+	}
+
+	public static void sendList(ServerPlayer player, MinecraftServer server) {
+		if (!ServerPlayNetworking.canSend(player, Payloads.RecipeList.TYPE)) {
+			return;
+		}
+		List<CustomRecipe> all = RecipeStore.load();
+		ServerPlayNetworking.send(player, new Payloads.RecipeList(RecipeStore.toJsonArray(all).toString(), canEdit(server, player)));
+	}
+
+	public static void broadcastList(MinecraftServer server) {
+		for (ServerPlayer player : server.getPlayerList().getPlayers()) {
+			sendList(player, server);
+		}
+	}
+}

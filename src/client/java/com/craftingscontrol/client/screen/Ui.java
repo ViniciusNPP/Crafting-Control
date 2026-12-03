@@ -1,0 +1,97 @@
+package com.craftingscontrol.client.screen;
+
+import net.minecraft.client.gui.Font;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.network.chat.Component;
+
+/** Pequenas pecas de desenho no estilo da interface vanilla (cinza, bordas em relevo). */
+final class Ui {
+	static final int TEXT_DARK = 0xFF404040;
+	static final int WHITE = 0xFFFFFFFF;
+	static final int YELLOW = 0xFFFFFF55;
+	static final int GREEN = 0xFF55FF55;
+	static final int AQUA = 0xFF55FFFF;
+	static final int RED = 0xFFFF5555;
+	static final int GRAY = 0xFFAAAAAA;
+
+	private Ui() {
+	}
+
+	static boolean in(double mx, double my, int x, int y, int w, int h) {
+		return mx >= x && mx < x + w && my >= y && my < y + h;
+	}
+
+	static void outline(GuiGraphicsExtractor g, int x, int y, int w, int h, int t, int color) {
+		g.fill(x, y, x + w, y + t, color);
+		g.fill(x, y + h - t, x + w, y + h, color);
+		g.fill(x, y + t, x + t, y + h - t, color);
+		g.fill(x + w - t, y + t, x + w, y + h - t, color);
+	}
+
+	/** Painel cinza da mesa de trabalho. */
+	static void panel(GuiGraphicsExtractor g, int x, int y, int w, int h) {
+		g.fill(x, y, x + w, y + h, 0xFF000000);
+		g.fill(x + 1, y + 1, x + w - 1, y + h - 1, 0xFFC6C6C6);
+		g.fill(x + 1, y + 1, x + w - 2, y + 3, 0xFFFFFFFF);
+		g.fill(x + 1, y + 1, x + 3, y + h - 2, 0xFFFFFFFF);
+		g.fill(x + 2, y + h - 3, x + w - 1, y + h - 1, 0xFF555555);
+		g.fill(x + w - 3, y + 2, x + w - 1, y + h - 1, 0xFF555555);
+	}
+
+	/** Slot afundado (18 para o grid, 26 para o resultado). */
+	static void slot(GuiGraphicsExtractor g, int x, int y, int size) {
+		g.fill(x, y, x + size, y + size, 0xFF8B8B8B);
+		g.fill(x, y, x + size - 1, y + 1, 0xFF373737);
+		g.fill(x, y, x + 1, y + size - 1, 0xFF373737);
+		g.fill(x + 1, y + size - 1, x + size, y + size, 0xFFFFFFFF);
+		g.fill(x + size - 1, y + 1, x + size, y + size, 0xFFFFFFFF);
+	}
+
+	/** Seta da mesa de trabalho (22x15). */
+	static void arrow(GuiGraphicsExtractor g, int x, int y) {
+		int body = 0xFF8B8B8B;
+		int shadow = 0xFF373737;
+		g.fill(x, y + 4, x + 14, y + 11, body);
+		g.fill(x, y + 11, x + 14, y + 12, shadow);
+		for (int i = 0; i < 8; i++) {
+			g.fill(x + 14 + i, y + i, x + 15 + i, y + 15 - i, body);
+		}
+	}
+
+	/** Botao pequeno desenhado a mao (usado dentro de paineis e no dialogo). */
+	static void miniButton(GuiGraphicsExtractor g, Font font, int x, int y, int w, int h, Component label, boolean hover, boolean active) {
+		g.fill(x, y, x + w, y + h, 0xFF000000);
+		int fill = !active ? 0xFF3A3A3A : hover ? 0xFF7A7CAF : 0xFF6F6F6F;
+		g.fill(x + 1, y + 1, x + w - 1, y + h - 1, fill);
+		g.fill(x + 1, y + 1, x + w - 1, y + 2, active ? 0xFFA9A9A9 : 0xFF555555);
+		g.fill(x + 1, y + 1, x + 2, y + h - 1, active ? 0xFFA9A9A9 : 0xFF555555);
+		g.fill(x + 1, y + h - 2, x + w - 1, y + h - 1, 0xFF3C3C3C);
+		String text = fit(font, label.getString(), w - 4);
+		int color = active ? WHITE : 0xFF8A8A8A;
+		g.text(font, text, x + (w - font.width(text)) / 2, y + (h - 8) / 2, color, true);
+	}
+
+	/** Corta o texto com reticencias para caber em {@code maxWidth}. */
+	static String fit(Font font, String s, int maxWidth) {
+		if (font.width(s) <= maxWidth) {
+			return s;
+		}
+		String ellipsis = "..";
+		int cut = s.length();
+		while (cut > 0 && font.width(s.substring(0, cut) + ellipsis) > maxWidth) {
+			cut--;
+		}
+		return s.substring(0, cut) + ellipsis;
+	}
+
+	/** Icone de lixeira (12x14). */
+	static void trash(GuiGraphicsExtractor g, int x, int y, boolean hover) {
+		int c = hover ? RED : 0xFFD0D0D0;
+		g.fill(x + 4, y, x + 8, y + 1, c);
+		g.fill(x, y + 1, x + 12, y + 3, c);
+		g.fill(x + 1, y + 4, x + 11, y + 14, c);
+		g.fill(x + 3, y + 6, x + 4, y + 12, 0xFF202020);
+		g.fill(x + 5, y + 6, x + 6, y + 12, 0xFF202020);
+		g.fill(x + 7, y + 6, x + 8, y + 12, 0xFF202020);
+	}
+}

@@ -1,0 +1,34 @@
+{
+	"schemaVersion": 1,
+	"id": "craftings_control",
+	"version": "${version}",
+	"name": "Craftings control",
+	"description": "Crie e edite receitas da mesa de trabalho dentro do jogo, com uma interface visual, sem datapacks e sem /reload.",
+	"authors": [],
+	"license": "All-Rights-Reserved",
+	"icon": "assets/craftings_control/icon.png",
+	"environment": "*",
+	"entrypoints": {
+		"main": [
+			"com.craftingscontrol.CraftingsControl"
+		],
+		"client": [
+			"com.craftingscontrol.client.CraftingsControlClient"
+		],
+		"modmenu": [
+			"com.craftingscontrol.client.ModMenuIntegration"
+		]
+	},
+	"mixins": [
+		"craftings_control.mixins.json"
+	],
+	"depends": {
+		"fabricloader": ">=0.19.5",
+		"minecraft": "~26.2",
+		"java": ">=25",
+		"fabric-api": "*"
+	},
+	"suggests": {
+		"modmenu": "*"
+	}
+}

@@ -1,0 +1,102 @@
+package com.craftingscontrol.recipe;
+
+import java.text.Normalizer;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+
+import com.google.gson.JsonArray;
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
+
+/**
+ * Uma receita criada pelo jogador.
+ *
+ * <p>Cada celula do grid e uma string: {@code ""} (vazio), {@code "minecraft:stone"} (item)
+ * ou {@code "#minecraft:planks"} (tag de itens). O resultado e sempre um item.
+ */
+public record CustomRecipe(String name, String id, boolean shapeless, List<String> cells, String result, int count) {
+	public static final int SIZE = 9;
+
+	public CustomRecipe {
+		List<String> normalized = new ArrayList<>(SIZE);
+		for (int i = 0; i < SIZE; i++) {
+			String cell = cells != null && i < cells.size() && cells.get(i) != null ? cells.get(i).trim() : "";
+			normalized.add(cell);
+		}
+		cells = List.copyOf(normalized);
+		name = name == null ? "" : name.trim();
+		result = result == null ? "" : result.trim();
+		count = Math.max(1, count);
+		id = id == null || id.isBlank() ? makeId(name) : id;
+	}
+
+	public static boolean isTag(String cell) {
+		return cell.startsWith("#");
+	}
+
+	/** Transforma um nome livre em um id valido (a-z, 0-9, _, -, .). */
+	public static String makeId(String name) {
+		String s = Normalizer.normalize(name == null ? "" : name, Normalizer.Form.NFD)
+				.replaceAll("\\p{M}+", "")
+				.toLowerCase(Locale.ROOT)
+				.replaceAll("[^a-z0-9_.-]+", "_")
+				.replaceAll("^_+|_+$", "");
+		if (s.isEmpty()) {
+			s = "receita";
+		}
+		return s.length() > 64 ? s.substring(0, 64) : s;
+	}
+
+	public boolean hasIngredient() {
+		for (String cell : cells) {
+			if (!cell.isEmpty()) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/** Ingredientes usados, na ordem em que aparecem, com a quantidade de cada um. */
+	public Map<String, Integer> ingredientCounts() {
+		Map<String, Integer> map = new LinkedHashMap<>();
+		for (String cell : cells) {
+			if (!cell.isEmpty()) {
+				map.merge(cell, 1, Integer::sum);
+			}
+		}
+		return map;
+	}
+
+	public JsonObject toJson() {
+		JsonObject o = new JsonObject();
+		o.addProperty("name", name);
+		o.addProperty("id", id);
+		o.addProperty("shapeless", shapeless);
+		JsonArray arr = new JsonArray();
+		for (String cell : cells) {
+			arr.add(cell);
+		}
+		o.add("cells", arr);
+		o.addProperty("result", result);
+		o.addProperty("count", count);
+		return o;
+	}
+
+	public static CustomRecipe fromJson(JsonObject o) {
+		List<String> cells = new ArrayList<>();
+		if (o.has("cells") && o.get("cells").isJsonArray()) {
+			for (JsonElement e : o.getAsJsonArray("cells")) {
+				cells.add(e.isJsonNull() ? "" : e.getAsString());
+			}
+		}
+		String name = o.has("name") ? o.get("name").getAsString() : "";
+		String id = o.has("id") ? o.get("id").getAsString() : "";
+		boolean shapeless = o.has("shapeless") && o.get("shapeless").getAsBoolean();
+		String result = o.has("result") ? o.get("result").getAsString() : "";
+		int count = o.has("count") ? o.get("count").getAsInt() : 1;
+		return new CustomRecipe(name, id, shapeless, cells, result, count);
+	}
+}
