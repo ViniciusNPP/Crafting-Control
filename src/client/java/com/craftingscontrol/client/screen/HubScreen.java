@@ -4,9 +4,12 @@ import org.jspecify.annotations.Nullable;
 
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.Button;
+import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.CommonComponents;
 import net.minecraft.network.chat.Component;
+
+import com.craftingscontrol.client.ClientState;
 
 /**
  * Tela de configuracao do mod (aberta pelo Mod Menu).
@@ -25,7 +28,7 @@ public class HubScreen extends Screen {
 	}
 
 	private int boxW() {
-		return Math.min(this.width - 24, 360);
+		return this.width - 16;
 	}
 
 	private int boxX() {
@@ -42,17 +45,28 @@ public class HubScreen extends Screen {
 
 	@Override
 	protected void init() {
-		int pad = 8;
+		int bw = 150;
 		int gap = 4;
-		int bw = (boxW() - pad * 2 - gap) / 2;
-		int by = boxY() + pad;
+		int by = boxY() + 8;
+		int bx = this.width / 2 - bw - gap / 2;
+		boolean inWorld = ClientState.inWorld();
 
-		addRenderableWidget(Button.builder(Component.translatable("craftings_control.hub.new"),
+		Button newButton = Button.builder(Component.translatable("craftings_control.hub.new"),
 				b -> this.minecraft.gui.setScreen(new RecipeEditorScreen(this, null)))
-				.pos(boxX() + pad, by).size(bw, 20).build());
-		addRenderableWidget(Button.builder(Component.translatable("craftings_control.hub.list"),
+				.pos(bx, by).size(bw, 20).build();
+		Button listButton = Button.builder(Component.translatable("craftings_control.hub.list"),
 				b -> this.minecraft.gui.setScreen(new RecipeListScreen(this)))
-				.pos(boxX() + pad + bw + gap, by).size(bw, 20).build());
+				.pos(bx + bw + gap, by).size(bw, 20).build();
+		if (!inWorld) {
+			// Itens so tem componentes (icones/nomes) depois que um mundo e carregado.
+			newButton.active = false;
+			listButton.active = false;
+			Tooltip tip = Tooltip.create(Component.translatable("craftings_control.hub.need_world"));
+			newButton.setTooltip(tip);
+			listButton.setTooltip(tip);
+		}
+		addRenderableWidget(newButton);
+		addRenderableWidget(listButton);
 
 		addRenderableWidget(Button.builder(CommonComponents.GUI_DONE, b -> onClose())
 				.pos(this.width / 2 - 100, this.height - FOOTER_H + 7).size(200, 20).build());

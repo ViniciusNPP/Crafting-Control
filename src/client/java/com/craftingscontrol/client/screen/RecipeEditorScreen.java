@@ -63,6 +63,13 @@ public class RecipeEditorScreen extends Screen {
 	private double scroll;
 	private boolean draggingScroll;
 
+	// Arrastar com o botao pressionado: 0 = nada, 1 = esquerdo (adiciona/remove), 2 = direito (remove)
+	private int dragMode;
+	// Segurar no quadrado de resultado: +1 aumenta, -1 diminui, 0 nada
+	private int holdResult;
+	private long holdStart;
+	private long nextRepeat;
+
 	// Widgets
 	private EditBox searchBox;
 	private Button clearButton;
@@ -225,9 +232,10 @@ public class RecipeEditorScreen extends Screen {
 		resultCount = 0;
 	}
 
+	/** Com um item selecionado coloca; sem nada no mouse, remove o item do quadrado. */
 	private void placeCell(int i) {
 		if (held == null) {
-			say("craftings_control.status.pick_first");
+			cells[i] = "";
 			return;
 		}
 		cells[i] = held.id();
@@ -238,7 +246,7 @@ public class RecipeEditorScreen extends Screen {
 	}
 
 	private int maxResultCount(String id) {
-		return Math.max(1, Math.min(99, iconFor(id).getMaxStackSize()));
+		return Math.max(1, Math.min(64, iconFor(id).getMaxStackSize()));
 	}
 
 	private void incrementResult() {
@@ -367,6 +375,7 @@ public class RecipeEditorScreen extends Screen {
 	public void extractRenderState(GuiGraphicsExtractor g, int mouseX, int mouseY, float delta) {
 		clearButton.active = hasAnything();
 		saveButton.active = canPressSave();
+		tickHoldResult(mouseX, mouseY);
 
 		super.extractRenderState(g, mouseX, mouseY, delta);
 
@@ -389,6 +398,30 @@ public class RecipeEditorScreen extends Screen {
 		if (dialogOpen) {
 			drawDialog(g, mouseX, mouseY, delta);
 		}
+	}
+
+	/** Segurando o botao no resultado: repete a cada 0,5 s e vai acelerando quanto mais tempo segurar. */
+	private void tickHoldResult(int mouseX, int mouseY) {
+		if (holdResult == 0 || dialogOpen) {
+			return;
+		}
+		long now = Util.getMillis();
+		if (now < nextRepeat || !Ui.in(mouseX, mouseY, resultX(), resultY(), 26, 26)) {
+			return;
+		}
+		if (holdResult > 0) {
+			incrementResult();
+		} else {
+			decrementResult();
+		}
+		double seconds = (now - holdStart) / 1000.0;
+		nextRepeat = now + (long) Math.max(30.0, 500.0 / (1.0 + seconds * 1.5));
+	}
+
+	private void startHoldResult(int direction) {
+		holdResult = direction;
+		holdStart = Util.getMillis();
+		nextRepeat = holdStart + 500;
 	}
 
 	private void drawCraftingPanel(GuiGraphicsExtractor g, int mx, int my) {
@@ -698,8 +731,10 @@ public class RecipeEditorScreen extends Screen {
 			gridSel = slot;
 			if (left) {
 				placeCell(slot);
+				dragMode = 1;
 			} else if (right) {
 				removeCell(slot);
+				dragMode = 2;
 			}
 			return true;
 		}
@@ -708,8 +743,10 @@ public class RecipeEditorScreen extends Screen {
 			gridSel = 9;
 			if (left) {
 				incrementResult();
+				startHoldResult(1);
 			} else if (right) {
 				decrementResult();
+				startHoldResult(-1);
 			}
 			return true;
 		}
@@ -723,6 +760,12 @@ public class RecipeEditorScreen extends Screen {
 		if (idx >= 0 && left) {
 			setZone(Zone.RESULTS);
 			pick(idx);
+			dragMode = 1; // pode arrastar ate a grade segurando o botao
+			return true;
+		}
+		if (right) {
+			// botao direito fora da grade/resultado: desseleciona o item
+			held = null;
 			return true;
 		}
 		return false;
@@ -743,12 +786,26 @@ public class RecipeEditorScreen extends Screen {
 			scrollToMouse(event.y());
 			return true;
 		}
+		if (dragMode != 0 && !dialogOpen) {
+			int slot = gridSlotAt(event.x(), event.y());
+			if (slot >= 0) {
+				gridSel = slot;
+				if (dragMode == 1) {
+					placeCell(slot);
+				} else {
+					removeCell(slot);
+				}
+			}
+			return true;
+		}
 		return super.mouseDragged(event, dx, dy);
 	}
 
 	@Override
 	public boolean mouseReleased(MouseButtonEvent event) {
 		draggingScroll = false;
+		dragMode = 0;
+		holdResult = 0;
 		return super.mouseReleased(event);
 	}
 

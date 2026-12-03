@@ -20,12 +20,12 @@
   "craftings_control.dialog.title": "Recipe name",
   "craftings_control.editor.title_edit": "Edit recipe",
   "craftings_control.editor.title_new": "New recipe",
-  "craftings_control.hub.list": "Created recipes",
+  "craftings_control.hub.list": "Recipes list",
   "craftings_control.hub.new": "New recipe",
   "craftings_control.hub.title": "Craftings control",
   "craftings_control.list.empty": "No recipes created yet.",
   "craftings_control.list.new": "New recipe",
-  "craftings_control.list.title": "Created recipes",
+  "craftings_control.list.title": "Recipes list",
   "craftings_control.message.deleted": "Recipe removed: %s",
   "craftings_control.message.invalid": "Invalid recipe: %s",
   "craftings_control.message.no_permission": "You must be an operator (level 2) to create or delete recipes.",
@@ -45,5 +45,6 @@
   "craftings_control.status.pick_first": "Select an item in the list first.",
   "craftings_control.status.result_items_only": "The result only accepts items, not tags.",
   "craftings_control.view.list": "List view",
-  "craftings_control.view.table": "Table view"
+  "craftings_control.view.table": "Table view",
+  "craftings_control.hub.need_world": "Join a world to create or view recipes (items are only available inside a world)."
 }
