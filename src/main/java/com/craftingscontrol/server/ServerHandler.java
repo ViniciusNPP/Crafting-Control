@@ -70,7 +70,12 @@ public final class ServerHandler {
 	}
 
 	public static boolean canUseCommands(net.minecraft.commands.CommandSourceStack source) {
-		return source.getServer().isSingleplayer() || source.permissions().hasPermission(Permissions.COMMANDS_GAMEMASTER);
+		// O jogo tambem testa esta condicao com uma fonte "de mentira" (sem servidor) ao montar a arvore de comandos.
+		MinecraftServer server = source.getServer();
+		if (server != null && server.isSingleplayer()) {
+			return true;
+		}
+		return source.permissions().hasPermission(Permissions.COMMANDS_GAMEMASTER);
 	}
 
 	private static void deny(ServerPlayer player) {
