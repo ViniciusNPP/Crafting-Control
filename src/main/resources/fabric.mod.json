@@ -3,8 +3,10 @@
 	"id": "craftings_control",
 	"version": "${version}",
 	"name": "Craftings control",
-	"description": "Crie e edite receitas da mesa de trabalho dentro do jogo, com uma interface visual, sem datapacks e sem /reload.",
-	"authors": [],
+	"description": "Create new recipes easily!",
+	"authors": [
+		"RaposaLoca"
+	],
 	"license": "All-Rights-Reserved",
 	"icon": "assets/craftings_control/icon.png",
 	"environment": "*",

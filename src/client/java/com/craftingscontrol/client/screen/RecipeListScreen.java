@@ -128,6 +128,7 @@ public class RecipeListScreen extends Screen {
 
 			// resultado com a quantidade no canto inferior direito
 			ItemStack resultIcon = index.iconFor(r.result());
+			Ui.slot(g, listX + 3, y + 3, 22); // quadrado mais claro que o fundo para destacar o resultado
 			g.fakeItem(resultIcon, listX + 6, y + 6);
 			g.itemDecorations(this.font, resultIcon, listX + 6, y + 6, r.count() > 1 ? String.valueOf(r.count()) : null);
 			if (Ui.in(mouseX, mouseY, listX + 6, y + 6, 16, 16) && i == hoverRow) {
