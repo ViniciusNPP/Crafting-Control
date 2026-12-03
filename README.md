@@ -1,4 +1,4 @@
-# Craftings control (Fabric, Minecraft 26.2) — v0.1.0 (beta)
+# Craftings control (Fabric, Minecraft 26.2) — v1.0.0
 
 Crie e edite receitas da **mesa de trabalho** dentro do jogo, com uma interface visual, sem datapacks e **sem `/reload`**.
 
