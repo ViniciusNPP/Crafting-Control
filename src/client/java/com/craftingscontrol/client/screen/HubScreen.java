@@ -8,10 +8,15 @@ import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.CommonComponents;
 import net.minecraft.network.chat.Component;
 
-import com.craftingscontrol.client.ClientState;
-
-/** Tela de configuracao do mod (aberta pelo Mod Menu): nova receita, lista de receitas. */
+/**
+ * Tela de configuracao do mod (aberta pelo Mod Menu).
+ * Layout: titulo no cabecalho, botoes lado a lado no topo de um container preto translucido,
+ * botao "Concluido" no rodape.
+ */
 public class HubScreen extends Screen {
+	private static final int HEADER_H = 32;
+	private static final int FOOTER_H = 33;
+
 	private final @Nullable Screen parent;
 
 	public HubScreen(@Nullable Screen parent) {
@@ -19,26 +24,59 @@ public class HubScreen extends Screen {
 		this.parent = parent;
 	}
 
-	@Override
-	protected void init() {
-		int w = 200;
-		int x = (this.width - w) / 2;
-		int y = this.height / 2 - 30;
-		addRenderableWidget(Button.builder(Component.translatable("craftings_control.hub.new"),
-				b -> this.minecraft.gui.setScreen(new RecipeEditorScreen(this, null))).pos(x, y).size(w, 20).build());
-		addRenderableWidget(Button.builder(Component.translatable("craftings_control.hub.list"),
-				b -> this.minecraft.gui.setScreen(new RecipeListScreen(this))).pos(x, y + 24).size(w, 20).build());
-		addRenderableWidget(Button.builder(CommonComponents.GUI_DONE, b -> onClose()).pos(x, y + 58).size(w, 20).build());
+	private int boxW() {
+		return Math.min(this.width - 24, 360);
+	}
+
+	private int boxX() {
+		return (this.width - boxW()) / 2;
+	}
+
+	private int boxY() {
+		return HEADER_H + 8;
+	}
+
+	private int boxH() {
+		return this.height - HEADER_H - FOOTER_H - 16;
 	}
 
 	@Override
-	public void extractRenderState(GuiGraphicsExtractor g, int mouseX, int mouseY, float delta) {
-		super.extractRenderState(g, mouseX, mouseY, delta);
-		g.centeredText(this.font, this.title, this.width / 2, this.height / 2 - 70, 0xFFFFFFFF);
-		g.centeredText(this.font, Component.translatable("craftings_control.hub.info"), this.width / 2, this.height / 2 - 56, 0xFFAAAAAA);
-		if (!ClientState.inWorld()) {
-			g.centeredText(this.font, Component.translatable("craftings_control.hub.offline"), this.width / 2, this.height / 2 - 44, 0xFFFFFF55);
-		}
+	protected void init() {
+		int pad = 8;
+		int gap = 4;
+		int bw = (boxW() - pad * 2 - gap) / 2;
+		int by = boxY() + pad;
+
+		addRenderableWidget(Button.builder(Component.translatable("craftings_control.hub.new"),
+				b -> this.minecraft.gui.setScreen(new RecipeEditorScreen(this, null)))
+				.pos(boxX() + pad, by).size(bw, 20).build());
+		addRenderableWidget(Button.builder(Component.translatable("craftings_control.hub.list"),
+				b -> this.minecraft.gui.setScreen(new RecipeListScreen(this)))
+				.pos(boxX() + pad + bw + gap, by).size(bw, 20).build());
+
+		addRenderableWidget(Button.builder(CommonComponents.GUI_DONE, b -> onClose())
+				.pos(this.width / 2 - 100, this.height - FOOTER_H + 7).size(200, 20).build());
+	}
+
+	/** Fundo desenhado antes dos botoes: cabecalho, rodape e o container translucido. */
+	@Override
+	public void extractBackground(GuiGraphicsExtractor g, int mouseX, int mouseY, float delta) {
+		super.extractBackground(g, mouseX, mouseY, delta);
+
+		// cabecalho
+		g.fill(0, 0, this.width, HEADER_H, 0xA0000000);
+		g.fill(0, HEADER_H - 1, this.width, HEADER_H, 0xFF6B6B6B);
+		g.fill(0, HEADER_H, this.width, HEADER_H + 1, 0xFF000000);
+		g.centeredText(this.font, this.title, this.width / 2, 12, 0xFFFFFFFF);
+
+		// rodape
+		int footerTop = this.height - FOOTER_H;
+		g.fill(0, footerTop, this.width, this.height, 0xA0000000);
+		g.fill(0, footerTop, this.width, footerTop + 1, 0xFF6B6B6B);
+
+		// container preto meio transparente
+		g.fill(boxX(), boxY(), boxX() + boxW(), boxY() + boxH(), 0xA0000000);
+		Ui.outline(g, boxX(), boxY(), boxW(), boxH(), 1, 0xFF555555);
 	}
 
 	@Override

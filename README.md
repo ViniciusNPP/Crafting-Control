@@ -32,7 +32,7 @@ Crie e edite receitas da **mesa de trabalho** dentro do jogo, com uma interface 
 As receitas ficam em `config/craftings_control/recipes.json` (globais, valem para todos os mundos). Ao salvar/apagar, o mod troca só o mapa de receitas do servidor
 e reenvia os dados aos jogadores — **não relê os datapacks** (sem o travamento do `/reload`). Elas são reaplicadas sozinhas ao abrir o mundo e após um `/reload`.
 
-* Fora de um mundo (Mod Menu no menu inicial) só existem itens (as tags vêm do mundo); as receitas ficam salvas e entram em vigor ao abrir um mundo.
+* Fora de um mundo (Mod Menu no menu inicial) as tags de itens são lidas dos arquivos do Minecraft e dos mods (as de datapacks do mundo só aparecem dentro dele); as receitas ficam salvas e entram em vigor ao abrir um mundo.
 * Em servidor dedicado o mod precisa estar no servidor **e** no cliente. Editar exige OP nível 2.
 
 ## Limitações conhecidas (beta)

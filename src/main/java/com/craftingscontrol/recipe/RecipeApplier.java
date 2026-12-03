@@ -26,6 +26,16 @@ public final class RecipeApplier {
 	 * @return quantidade de receitas do mod ativas depois da aplicacao
 	 */
 	public static int apply(MinecraftServer server, boolean sync) {
+		try {
+			return applyUnsafe(server, sync);
+		} catch (RuntimeException | LinkageError e) {
+			// Nunca deixar uma falha aqui derrubar o servidor ou a entrada de jogadores.
+			CraftingsControl.LOGGER.error("Nao foi possivel aplicar as receitas do Craftings control", e);
+			return 0;
+		}
+	}
+
+	private static int applyUnsafe(MinecraftServer server, boolean sync) {
 		RegistryAccess registries = server.registryAccess();
 		List<RecipeHolder<?>> mine = new ArrayList<>();
 		for (CustomRecipe recipe : RecipeStore.load()) {
@@ -40,11 +50,20 @@ public final class RecipeApplier {
 		RecipeManagerAccessor manager = (RecipeManagerAccessor) (Object) server.overworld().recipeAccess();
 		RecipeMap old = manager.craftingscontrol$getRecipes();
 		List<RecipeHolder<?>> all = new ArrayList<>();
+		boolean hadOurs = false;
 		for (RecipeHolder<?> holder : old.values()) {
-			if (!CraftingsControl.MOD_ID.equals(holder.id().identifier().getNamespace())) {
+			if (CraftingsControl.MOD_ID.equals(holder.id().identifier().getNamespace())) {
+				hadOurs = true;
+			} else {
 				all.add(holder);
 			}
 		}
+
+		// Sem receitas do mod (antes e agora): nao encosta em nada do jogo.
+		if (mine.isEmpty() && !hadOurs) {
+			return 0;
+		}
+
 		all.addAll(mine);
 		manager.craftingscontrol$setRecipes(RecipeMap.create(all));
 

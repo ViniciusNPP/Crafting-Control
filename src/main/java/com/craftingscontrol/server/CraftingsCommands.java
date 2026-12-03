@@ -5,7 +5,6 @@ import java.util.List;
 import com.mojang.brigadier.CommandDispatcher;
 import com.mojang.brigadier.arguments.StringArgumentType;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
-import com.mojang.brigadier.tree.LiteralCommandNode;
 
 import net.minecraft.ChatFormatting;
 import net.minecraft.commands.CommandSourceStack;
@@ -34,7 +33,13 @@ public final class CraftingsCommands {
 	}
 
 	private static void register(CommandDispatcher<CommandSourceStack> dispatcher) {
-		LiteralArgumentBuilder<CommandSourceStack> root = literal("craftingscontrol")
+		dispatcher.register(buildRoot("craftingscontrol"));
+		// Nome original pedido: /newcrafting ... (arvore propria, sem redirect)
+		dispatcher.register(buildRoot("newcrafting"));
+	}
+
+	private static LiteralArgumentBuilder<CommandSourceStack> buildRoot(String name) {
+		return literal(name)
 				.requires(ServerHandler::canUseCommands)
 				.then(literal("open")
 						.executes(ctx -> open(ctx.getSource(), "editor"))
@@ -53,10 +58,6 @@ public final class CraftingsCommands {
 				.then(literal("set")
 						.then(argument("recipe", StringArgumentType.greedyString())
 								.executes(ctx -> set(ctx.getSource(), StringArgumentType.getString(ctx, "recipe")))));
-
-		LiteralCommandNode<CommandSourceStack> node = dispatcher.register(root);
-		// Alias com o nome original pedido: /newcrafting ...
-		dispatcher.register(literal("newcrafting").requires(ServerHandler::canUseCommands).redirect(node));
 	}
 
 	private static int open(CommandSourceStack source, String screen) {

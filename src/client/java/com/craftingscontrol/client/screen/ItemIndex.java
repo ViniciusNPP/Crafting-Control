@@ -40,14 +40,17 @@ public final class ItemIndex {
 		}
 		index.items.sort((a, b) -> a.name().compareToIgnoreCase(b.name()));
 
-		// Tags so existem com um mundo carregado (elas vem do servidor/datapacks).
+		// Dentro de um mundo: tags reais (inclui as de datapacks). Fora: le as tags dos arquivos do jogo/mods.
 		if (mc.level != null) {
 			try {
 				Registry<Item> registry = mc.level.registryAccess().lookupOrThrow(Registries.ITEM);
 				registry.listTags().forEach(named -> addTag(index, named));
 			} catch (RuntimeException ignored) {
-				// sem tags disponiveis: a busca continua funcionando apenas com itens
+				// cai no leitor de arquivos abaixo
 			}
+		}
+		if (index.tags.isEmpty()) {
+			TagScanner.scan().forEach((tag, ids) -> index.addScannedTag(tag, ids));
 		}
 		index.tags.sort((a, b) -> a.id().compareToIgnoreCase(b.id()));
 		return index;
@@ -63,6 +66,23 @@ public final class ItemIndex {
 		SearchEntry e = new SearchEntry(id, true, first.get().value().getDefaultInstance(), id, id.toLowerCase(Locale.ROOT), named.size());
 		index.tags.add(e);
 		index.byId.put(id, e);
+	}
+
+	private void addScannedTag(String tag, List<String> itemIds) {
+		SearchEntry first = null;
+		for (String itemId : itemIds) {
+			first = byId.get(itemId);
+			if (first != null) {
+				break;
+			}
+		}
+		if (first == null) {
+			return;
+		}
+		String id = "#" + tag;
+		SearchEntry e = new SearchEntry(id, true, first.icon(), id, id.toLowerCase(Locale.ROOT), itemIds.size());
+		tags.add(e);
+		byId.put(id, e);
 	}
 
 	public boolean hasTags() {
