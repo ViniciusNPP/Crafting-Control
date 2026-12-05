@@ -16,6 +16,9 @@ public class CraftingsControlClient implements ClientModInitializer {
 		ClientPlayNetworking.registerGlobalReceiver(Payloads.RecipeList.TYPE, (payload, context) ->
 				ClientState.onList(payload.json(), payload.canEdit()));
 
+		ClientPlayNetworking.registerGlobalReceiver(Payloads.AllRecipes.TYPE, (payload, context) ->
+				ClientState.onAll(payload.page(), payload.pages(), payload.json(), payload.canEdit()));
+
 		ClientPlayNetworking.registerGlobalReceiver(Payloads.OpenScreen.TYPE, (payload, context) -> {
 			Minecraft mc = context.client();
 			if ("list".equals(payload.screen())) {

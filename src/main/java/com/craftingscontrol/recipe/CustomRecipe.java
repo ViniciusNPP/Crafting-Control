@@ -17,7 +17,8 @@ import com.google.gson.JsonObject;
  * <p>Cada celula do grid e uma string: {@code ""} (vazio), {@code "minecraft:stone"} (item)
  * ou {@code "#minecraft:planks"} (tag de itens). O resultado e sempre um item.
  */
-public record CustomRecipe(String name, String id, boolean shapeless, List<String> cells, String result, int count) {
+public record CustomRecipe(String name, String id, boolean shapeless, List<String> cells, String result, int count,
+		String unlock, String replaces) {
 	public static final int SIZE = 9;
 
 	public CustomRecipe {
@@ -30,7 +31,27 @@ public record CustomRecipe(String name, String id, boolean shapeless, List<Strin
 		name = name == null ? "" : name.trim();
 		result = result == null ? "" : result.trim();
 		count = Math.max(1, count);
+		unlock = unlock == null ? "" : unlock.trim();
+		replaces = replaces == null ? "" : replaces.trim();
 		id = id == null || id.isBlank() ? makeId(name) : id;
+	}
+
+	/** Construtor de conveniencia (sem item principal e sem substituir receita existente). */
+	public CustomRecipe(String name, String id, boolean shapeless, List<String> cells, String result, int count) {
+		this(name, id, shapeless, cells, result, count, "", "");
+	}
+
+	/** Item (ou tag) que desbloqueia a receita no livro: o escolhido ou, se nao houver, o primeiro ingrediente. */
+	public String unlockKey() {
+		if (!unlock.isEmpty()) {
+			return unlock;
+		}
+		for (String cell : cells) {
+			if (!cell.isEmpty()) {
+				return cell;
+			}
+		}
+		return "";
 	}
 
 	public static boolean isTag(String cell) {
@@ -82,6 +103,8 @@ public record CustomRecipe(String name, String id, boolean shapeless, List<Strin
 		o.add("cells", arr);
 		o.addProperty("result", result);
 		o.addProperty("count", count);
+		o.addProperty("unlock", unlock);
+		o.addProperty("replaces", replaces);
 		return o;
 	}
 
@@ -97,6 +120,8 @@ public record CustomRecipe(String name, String id, boolean shapeless, List<Strin
 		boolean shapeless = o.has("shapeless") && o.get("shapeless").getAsBoolean();
 		String result = o.has("result") ? o.get("result").getAsString() : "";
 		int count = o.has("count") ? o.get("count").getAsInt() : 1;
-		return new CustomRecipe(name, id, shapeless, cells, result, count);
+		String unlock = o.has("unlock") && !o.get("unlock").isJsonNull() ? o.get("unlock").getAsString() : "";
+		String replaces = o.has("replaces") && !o.get("replaces").isJsonNull() ? o.get("replaces").getAsString() : "";
+		return new CustomRecipe(name, id, shapeless, cells, result, count, unlock, replaces);
 	}
 }

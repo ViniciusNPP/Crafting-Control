@@ -27,15 +27,19 @@ public final class ServerHandler {
 
 	public static void register() {
 		// Reaplica as receitas quando o mundo/servidor inicia e depois de um /reload.
-		ServerLifecycleEvents.SERVER_STARTED.register(server -> RecipeApplier.apply(server, false));
+		ServerLifecycleEvents.SERVER_STARTED.register(server -> RecipeApplier.apply(server, false, true));
 		ServerLifecycleEvents.END_DATA_PACK_RELOAD.register((server, resourceManager, success) -> {
 			if (success) {
-				RecipeApplier.apply(server, true);
+				RecipeApplier.apply(server, true, true);
 			}
 		});
+		RecipeUnlocker.register();
 
 		ServerPlayNetworking.registerGlobalReceiver(Payloads.RequestList.TYPE, (payload, context) ->
 				sendList(context.player(), context.server()));
+
+		ServerPlayNetworking.registerGlobalReceiver(Payloads.RequestAll.TYPE, (payload, context) ->
+				sendAll(context.player(), context.server()));
 
 		ServerPlayNetworking.registerGlobalReceiver(Payloads.Save.TYPE, (payload, context) -> {
 			ServerPlayer player = context.player();
@@ -131,9 +135,28 @@ public final class ServerHandler {
 		ServerPlayNetworking.send(player, new Payloads.RecipeList(RecipeStore.toJsonArray(all).toString(), canEdit(server, player)));
 	}
 
+	/** Envia todas as receitas em paginas pequenas (o limite de um pacote do servidor e ~1 MiB). */
+	public static void sendAll(ServerPlayer player, MinecraftServer server) {
+		if (!ServerPlayNetworking.canSend(player, Payloads.AllRecipes.TYPE)) {
+			return;
+		}
+		com.google.gson.JsonArray all = com.craftingscontrol.recipe.RecipeCatalog.build(server);
+		final int pageSize = 120;
+		int pages = Math.max(1, (all.size() + pageSize - 1) / pageSize);
+		boolean edit = canEdit(server, player);
+		for (int page = 0; page < pages; page++) {
+			com.google.gson.JsonArray chunk = new com.google.gson.JsonArray();
+			for (int i = page * pageSize; i < Math.min(all.size(), (page + 1) * pageSize); i++) {
+				chunk.add(all.get(i));
+			}
+			ServerPlayNetworking.send(player, new Payloads.AllRecipes(page, pages, chunk.toString(), edit));
+		}
+	}
+
 	public static void broadcastList(MinecraftServer server) {
 		for (ServerPlayer player : server.getPlayerList().getPlayers()) {
 			sendList(player, server);
+			sendAll(player, server);
 		}
 	}
 }

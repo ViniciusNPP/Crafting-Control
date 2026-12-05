@@ -77,7 +77,36 @@ public final class Payloads {
 		}
 	}
 
+	/** Cliente -> servidor: pede todas as receitas (vanilla, outros mods e deste mod). */
+	public record RequestAll() implements CustomPacketPayload {
+		public static final Type<RequestAll> TYPE = new Type<>(CraftingsControl.id("request_all"));
+		public static final StreamCodec<RegistryFriendlyByteBuf, RequestAll> CODEC = StreamCodec.unit(new RequestAll());
+
+		@Override
+		public Type<? extends CustomPacketPayload> type() {
+			return TYPE;
+		}
+	}
+
+	/** Servidor -> cliente: uma pagina (pedaco) da lista completa de receitas. */
+	public record AllRecipes(int page, int pages, String json, boolean canEdit) implements CustomPacketPayload {
+		public static final Type<AllRecipes> TYPE = new Type<>(CraftingsControl.id("all_recipes"));
+		public static final StreamCodec<RegistryFriendlyByteBuf, AllRecipes> CODEC = StreamCodec.composite(
+				ByteBufCodecs.VAR_INT, AllRecipes::page,
+				ByteBufCodecs.VAR_INT, AllRecipes::pages,
+				ByteBufCodecs.stringUtf8(900_000), AllRecipes::json,
+				ByteBufCodecs.BOOL, AllRecipes::canEdit,
+				AllRecipes::new);
+
+		@Override
+		public Type<? extends CustomPacketPayload> type() {
+			return TYPE;
+		}
+	}
+
 	public static void register() {
+		PayloadTypeRegistry.clientboundPlay().register(AllRecipes.TYPE, AllRecipes.CODEC);
+		PayloadTypeRegistry.serverboundPlay().register(RequestAll.TYPE, RequestAll.CODEC);
 		PayloadTypeRegistry.clientboundPlay().register(OpenScreen.TYPE, OpenScreen.CODEC);
 		PayloadTypeRegistry.clientboundPlay().register(RecipeList.TYPE, RecipeList.CODEC);
 		PayloadTypeRegistry.serverboundPlay().register(RequestList.TYPE, RequestList.CODEC);

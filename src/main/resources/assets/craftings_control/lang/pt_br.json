@@ -46,5 +46,11 @@
   "craftings_control.status.result_items_only": "O resultado só aceita itens, não tags.",
   "craftings_control.view.list": "Visualização em lista",
   "craftings_control.view.table": "Visualização em tabela",
-  "craftings_control.hub.need_world": "Entre em um mundo para criar ou ver receitas (os itens só ficam disponíveis dentro de um mundo)."
+  "craftings_control.hub.need_world": "Entre em um mundo para criar ou ver receitas (os itens só ficam disponíveis dentro de um mundo).",
+  "craftings_control.dialog.unlock": "Desbloquear receita",
+  "craftings_control.list.filter.all": "All",
+  "craftings_control.list.filter.vanilla": "Vanilla",
+  "craftings_control.list.filter.mod": "Mod",
+  "craftings_control.list.filter.others": "Others",
+  "craftings_control.list.not_editable": "Esta receita não pode ser editada"
 }

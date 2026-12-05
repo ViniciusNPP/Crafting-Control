@@ -46,5 +46,11 @@
   "craftings_control.status.result_items_only": "The result only accepts items, not tags.",
   "craftings_control.view.list": "List view",
   "craftings_control.view.table": "Table view",
-  "craftings_control.hub.need_world": "Join a world to create or view recipes (items are only available inside a world)."
+  "craftings_control.hub.need_world": "Join a world to create or view recipes (items are only available inside a world).",
+  "craftings_control.dialog.unlock": "Unlock recipe",
+  "craftings_control.list.filter.all": "All",
+  "craftings_control.list.filter.vanilla": "Vanilla",
+  "craftings_control.list.filter.mod": "Mod",
+  "craftings_control.list.filter.others": "Others",
+  "craftings_control.list.not_editable": "This recipe cannot be edited"
 }

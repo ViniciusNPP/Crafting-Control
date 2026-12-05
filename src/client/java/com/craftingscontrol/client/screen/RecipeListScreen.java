@@ -1,5 +1,7 @@
 package com.craftingscontrol.client.screen;
 
+import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -33,6 +35,24 @@ public class RecipeListScreen extends Screen {
 
 	private int listX, listY, listH;
 
+	private enum Filter { ALL, VANILLA, MOD, OTHERS }
+
+	private record Row(ClientState.Entry entry, String name) {
+		CustomRecipe recipe() {
+			return entry.recipe();
+		}
+
+		boolean isMod() {
+			return entry.source().equals("mod");
+		}
+	}
+
+	private static Filter filter = Filter.ALL;
+	private final Button[] filterButtons = new Button[4];
+	private List<Row> rows = List.of();
+	private @Nullable List<ClientState.Entry> rowsSource;
+	private @Nullable Filter rowsFilter;
+
 	public RecipeListScreen(@Nullable Screen parent) {
 		super(Component.translatable("craftings_control.list.title"));
 		this.parent = parent;
@@ -44,10 +64,28 @@ public class RecipeListScreen extends Screen {
 			index = ItemIndex.build(this.minecraft);
 		}
 		ClientState.refresh();
+		ClientState.refreshAll();
+		rowsSource = null;
 
 		listX = (this.width - LIST_W) / 2;
-		listY = 28;
+		listY = 48;
 		listH = this.height - listY - 34;
+
+		// Filtros entre o titulo e o container, no canto esquerdo do container
+		Filter[] filters = Filter.values();
+		String[] keys = {"all", "vanilla", "mod", "others"};
+		int fw = 58;
+		for (int i = 0; i < filters.length; i++) {
+			final Filter f = filters[i];
+			filterButtons[i] = Button.builder(Component.translatable("craftings_control.list.filter." + keys[i]), b -> {
+				filter = f;
+				scroll = 0;
+				sel = -1;
+				updateFilterButtons();
+			}).pos(listX + i * (fw + 2), listY - 22).size(fw, 18).build();
+			addRenderableWidget(filterButtons[i]);
+		}
+		updateFilterButtons();
 
 		int bw = 150;
 		int by = this.height - 28;
@@ -68,8 +106,46 @@ public class RecipeListScreen extends Screen {
 		this.minecraft.gui.setScreen(parent);
 	}
 
-	private List<CustomRecipe> recipes() {
-		return ClientState.recipes();
+	private void updateFilterButtons() {
+		Filter[] filters = Filter.values();
+		for (int i = 0; i < filters.length; i++) {
+			filterButtons[i].active = filters[i] != filter;
+		}
+	}
+
+	/** Linhas visiveis para o filtro atual. Nomes de receitas de fora do mod = nome do item; repetidos ganham " (n)". */
+	private List<Row> recipes() {
+		List<ClientState.Entry> source = ClientState.all();
+		if (source != rowsSource || rowsFilter != filter) {
+			Map<String, Integer> seen = new HashMap<>();
+			List<Row> all = new ArrayList<>();
+			for (ClientState.Entry e : source) {
+				String name = e.recipe().name();
+				if (!e.source().equals("mod")) {
+					String base = index.labelFor(e.recipe().result());
+					int n = seen.merge(base, 1, Integer::sum) - 1;
+					name = n == 0 ? base : base + " (" + n + ")";
+				}
+				all.add(new Row(e, name));
+			}
+			List<Row> out = new ArrayList<>();
+			for (Row r : all) {
+				String src = r.entry().source();
+				boolean ok = switch (filter) {
+					case ALL -> true;
+					case VANILLA -> src.equals("vanilla");
+					case MOD -> src.equals("mod");
+					case OTHERS -> src.equals("other");
+				};
+				if (ok) {
+					out.add(r);
+				}
+			}
+			rows = out;
+			rowsSource = source;
+			rowsFilter = filter;
+		}
+		return rows;
 	}
 
 	private double maxScroll() {
@@ -97,7 +173,7 @@ public class RecipeListScreen extends Screen {
 		g.fill(listX, listY, listX + LIST_W, listY + listH, 0xA0000000);
 		Ui.outline(g, listX, listY, LIST_W, listH, 1, 0xFF555555);
 
-		List<CustomRecipe> list = recipes();
+		List<Row> list = recipes();
 		if (ClientState.inWorld() && !ClientState.serverHasMod()) {
 			g.centeredText(this.font, Component.translatable("craftings_control.reason.server_without_mod"),
 					this.width / 2, listY + listH / 2 - 4, 0xFFFF5555);
@@ -118,7 +194,11 @@ public class RecipeListScreen extends Screen {
 			if (y + ROW_H < listY || y > listY + listH) {
 				continue;
 			}
-			CustomRecipe r = list.get(i);
+			Row row = list.get(i);
+			CustomRecipe r = row.recipe();
+			if (!row.entry().editable()) {
+				g.fill(listX + 1, y, listX + LIST_W - 1, y + ROW_H, 0x80B03030); // vermelho: nao editavel
+			}
 			if (i == hoverRow) {
 				g.fill(listX + 1, y, listX + LIST_W - 1, y + ROW_H, 0x30FFFFFF);
 			}
@@ -162,12 +242,16 @@ public class RecipeListScreen extends Screen {
 			}
 
 			// nome + lixeira
-			String name = Ui.fit(this.font, r.name(), nameW);
+			String name = Ui.fit(this.font, row.name(), nameW);
 			g.text(this.font, name, listX + LIST_W - 28 - nameW, y + 10, Ui.WHITE, false);
-			boolean trashHover = i == hoverRow && overTrash(mouseX, mouseY, i);
-			Ui.trash(g, listX + LIST_W - 22, y + 7, trashHover && ClientState.canSave());
-			if (trashHover) {
-				tooltip = ClientState.canSave() ? Component.translatable("craftings_control.button.delete") : ClientState.cannotSaveReason();
+			if (row.isMod()) {
+				boolean trashHover = i == hoverRow && overTrash(mouseX, mouseY, i);
+				Ui.trash(g, listX + LIST_W - 22, y + 7, trashHover && ClientState.canSave());
+				if (trashHover) {
+					tooltip = ClientState.canSave() ? Component.translatable("craftings_control.button.delete") : ClientState.cannotSaveReason();
+				}
+			} else if (i == hoverRow && !row.entry().editable()) {
+				tooltip = Component.translatable("craftings_control.list.not_editable");
 			}
 		}
 		g.disableScissor();
@@ -185,13 +269,26 @@ public class RecipeListScreen extends Screen {
 		}
 	}
 
-	private void open(int row) {
-		this.minecraft.gui.setScreen(new RecipeEditorScreen(this, recipes().get(row)));
+	private void open(int idx) {
+		Row row = recipes().get(idx);
+		if (!row.entry().editable()) {
+			return;
+		}
+		if (row.isMod()) {
+			this.minecraft.gui.setScreen(new RecipeEditorScreen(this, row.recipe(), true));
+		} else {
+			// Receita do jogo/outro mod: abre como modelo; ao salvar vira uma receita do mod que substitui a original.
+			CustomRecipe r = row.recipe();
+			CustomRecipe template = new CustomRecipe(row.name(), CustomRecipe.makeId(row.name()), r.shapeless(), r.cells(),
+					r.result(), r.count(), "", row.entry().origin());
+			this.minecraft.gui.setScreen(new RecipeEditorScreen(this, template, false));
+		}
 	}
 
-	private void delete(int row) {
-		if (ClientState.canSave()) {
-			ClientState.delete(recipes().get(row).id());
+	private void delete(int idx) {
+		Row row = recipes().get(idx);
+		if (row.isMod() && ClientState.canSave()) {
+			ClientState.delete(row.recipe().id());
 		}
 	}
 
@@ -203,7 +300,7 @@ public class RecipeListScreen extends Screen {
 		int row = rowAt(event.x(), event.y());
 		if (row >= 0 && event.button() == GLFW.GLFW_MOUSE_BUTTON_LEFT) {
 			sel = row;
-			if (overTrash(event.x(), event.y(), row)) {
+			if (recipes().get(row).isMod() && overTrash(event.x(), event.y(), row)) {
 				delete(row);
 			} else {
 				open(row);

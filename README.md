@@ -1,4 +1,4 @@
-# Craftings control (Fabric, Minecraft 26.2) — v1.0.0
+# Craftings control (Fabric, Minecraft 26.2) — v1.1.0
 
 Crie e edite receitas da **mesa de trabalho** dentro do jogo, com uma interface visual, sem datapacks e **sem `/reload`**.
 
@@ -41,3 +41,7 @@ e reenvia os dados aos jogadores — **não relê os datapacks** (sem o travamen
 
 ## Build
 `gradle build` (Java 25, Gradle 9.5.1). O .jar fica em `build/libs/`.
+
+## Novidades da 1.1.0
+- **Livro de receitas**: receitas criadas são desbloqueadas ao ter o "item principal" no inventário. Prioridade: escolhido em *Unlock recipe* (diálogo de nome) > item mais frequente > raridade > categoria do criativo.
+- **Recipes list**: filtros All / Vanilla / Mod / Others. Receitas vanilla e de outros mods podem ser editadas (salvar cria uma receita do mod que substitui a original; apagar a do mod devolve a original). Linhas em vermelho = não editáveis.

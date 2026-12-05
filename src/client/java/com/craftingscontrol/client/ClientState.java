@@ -1,5 +1,6 @@
 package com.craftingscontrol.client;
 
+import java.util.ArrayList;
 import java.util.List;
 
 import com.google.gson.JsonArray;
@@ -26,7 +27,54 @@ public final class ClientState {
 	private static List<CustomRecipe> cache = List.of();
 	private static boolean canEdit = true;
 
+	/** Uma linha da lista completa. {@code source}: "vanilla", "mod" ou "other". */
+	public record Entry(CustomRecipe recipe, String source, boolean editable, String origin) {
+	}
+
+	private static List<Entry> all = List.of();
+	private static List<Entry> building = new ArrayList<>();
+
 	private ClientState() {
+	}
+
+	public static List<Entry> all() {
+		return all;
+	}
+
+	/** Atualiza a lista completa (vanilla + outros mods + mod). */
+	public static void refreshAll() {
+		if (!inWorld()) {
+			List<Entry> list = new ArrayList<>();
+			for (CustomRecipe r : RecipeStore.load()) {
+				list.add(new Entry(r, "mod", true, r.replaces()));
+			}
+			all = list;
+		} else if (serverHasMod()) {
+			ClientPlayNetworking.send(new Payloads.RequestAll());
+		} else {
+			all = List.of();
+		}
+	}
+
+	public static void onAll(int page, int pages, String json, boolean edit) {
+		if (page == 0) {
+			building = new ArrayList<>();
+		}
+		try {
+			for (var e : JsonParser.parseString(json).getAsJsonArray()) {
+				var o = e.getAsJsonObject();
+				building.add(new Entry(CustomRecipe.fromJson(o),
+						o.has("source") ? o.get("source").getAsString() : "mod",
+						!o.has("editable") || o.get("editable").getAsBoolean(),
+						o.has("origin") ? o.get("origin").getAsString() : ""));
+			}
+		} catch (RuntimeException ex) {
+			// pagina invalida: ignora
+		}
+		canEdit = edit;
+		if (page >= pages - 1) {
+			all = building;
+		}
 	}
 
 	public static boolean inWorld() {
@@ -61,6 +109,7 @@ public final class ClientState {
 
 	public static void onDisconnect() {
 		cache = List.of();
+		all = List.of();
 		canEdit = true;
 	}
 

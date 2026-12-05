@@ -43,6 +43,8 @@ public class RecipeEditorScreen extends Screen {
 
 	private final @Nullable Screen parent;
 	private final @Nullable CustomRecipe editing;
+	/** {@code true} se {@code editing} ja esta salva no mod (habilita "Delete"); {@code false} para receitas do jogo. */
+	private final boolean stored;
 
 	// Estado da receita
 	private final String[] cells = new String[CustomRecipe.SIZE];
@@ -84,15 +86,26 @@ public class RecipeEditorScreen extends Screen {
 	private boolean dialogOpen;
 	private @Nullable EditBox nameBox;
 	private String dialogError = "";
+	/** Item principal escolhido manualmente ("" = automatico). */
+	private String unlockChoice = "";
+	private boolean unlockPopup;
 
 	// Mensagem curta
 	private String status = "";
 	private long statusUntil;
 
 	public RecipeEditorScreen(@Nullable Screen parent, @Nullable CustomRecipe editing) {
+		this(parent, editing, editing != null);
+	}
+
+	public RecipeEditorScreen(@Nullable Screen parent, @Nullable CustomRecipe editing, boolean stored) {
 		super(Component.translatable(editing == null ? "craftings_control.editor.title_new" : "craftings_control.editor.title_edit"));
 		this.parent = parent;
 		this.editing = editing;
+		this.stored = stored;
+		if (editing != null) {
+			unlockChoice = editing.unlock();
+		}
 		Arrays.fill(cells, "");
 		if (editing != null) {
 			for (int i = 0; i < CustomRecipe.SIZE; i++) {
@@ -126,7 +139,7 @@ public class RecipeEditorScreen extends Screen {
 		listY = searchY + 22;
 
 		// Botoes: Limpar, Salvar, [Deletar], Voltar
-		int count = editing != null ? 4 : 3;
+		int count = stored ? 4 : 3;
 		int gap = 4;
 		int bw = (PANEL_W - gap * (count - 1)) / count;
 		int bx = panelX;
@@ -137,7 +150,7 @@ public class RecipeEditorScreen extends Screen {
 				.pos(bx, buttonsY).size(bw, 20).build();
 		bx += bw + gap;
 		deleteButton = null;
-		if (editing != null) {
+		if (stored) {
 			deleteButton = Button.builder(Component.translatable("craftings_control.button.delete"), b -> deleteEditing())
 					.pos(bx, buttonsY).size(bw, 20).build();
 			bx += bw + gap;
@@ -291,7 +304,7 @@ public class RecipeEditorScreen extends Screen {
 	}
 
 	private void deleteEditing() {
-		if (editing != null && ClientState.canSave()) {
+		if (editing != null && stored && ClientState.canSave()) {
 			ClientState.delete(editing.id());
 			onClose();
 		}
@@ -323,6 +336,10 @@ public class RecipeEditorScreen extends Screen {
 		nameBox.setResponder(s -> dialogError = "");
 		nameBox.setFocused(true);
 		dialogError = "";
+		unlockPopup = false;
+		if (!unlockChoice.isEmpty() && !Arrays.asList(cells).contains(unlockChoice)) {
+			unlockChoice = "";
+		}
 		dialogOpen = true;
 	}
 
@@ -347,15 +364,41 @@ public class RecipeEditorScreen extends Screen {
 			dialogError = Component.translatable("craftings_control.dialog.error_exists").getString();
 			return;
 		}
-		CustomRecipe recipe = new CustomRecipe(name, id, shapeless, List.of(cells), resultId, resultCount);
-		String replaces = editing != null && !editing.id().equals(id) ? editing.id() : "";
+		String unlock = unlockChoice.isEmpty() ? MainItem.pick(index, List.of(cells)) : unlockChoice;
+		String overrides = editing != null ? editing.replaces() : "";
+		CustomRecipe recipe = new CustomRecipe(name, id, shapeless, List.of(cells), resultId, resultCount, unlock, overrides);
+		String replaces = editing != null && stored && !editing.id().equals(id) ? editing.id() : "";
 		ClientState.save(recipe, replaces);
 		closeDialog();
 		onClose();
 	}
 
+	private static final int POP_COLS = 5;
+
+	/** Itens/tags diferentes que estao na grade, na ordem em que aparecem. */
+	private List<String> gridChoices() {
+		List<String> out = new java.util.ArrayList<>();
+		for (String c : cells) {
+			if (!c.isEmpty() && !out.contains(c)) {
+				out.add(c);
+			}
+		}
+		return out;
+	}
+
+	private int unlockSquareX() { return dialogX() + (dialogW() - 22) / 2; }
+	private int unlockSquareY() { return dialogY() + 62; }
+	private int popW() { return Math.min(POP_COLS, gridChoices().size()) * 18 + 8; }
+	private int popH() { return ((gridChoices().size() + POP_COLS - 1) / POP_COLS) * 18 + 8; }
+	private int popX() { return dialogX() + (dialogW() - popW()) / 2; }
+	private int popY() { return unlockSquareY() + 24; }
+
+	private String shownUnlock() {
+		return unlockChoice.isEmpty() ? MainItem.pick(index, List.of(cells)) : unlockChoice;
+	}
+
 	private int dialogW() { return 230; }
-	private int dialogH() { return 88; }
+	private int dialogH() { return 128; }
 	private int dialogX() { return (this.width - dialogW()) / 2; }
 	private int dialogY() { return (this.height - dialogH()) / 2; }
 
@@ -618,15 +661,48 @@ public class RecipeEditorScreen extends Screen {
 			nameBox.setFocused(true);
 			nameBox.extractRenderState(g, mouseX, mouseY, delta);
 		}
+		Component unlockTitle = Component.translatable("craftings_control.dialog.unlock");
+		g.text(this.font, unlockTitle.getString(), dx + (dialogW() - this.font.width(unlockTitle.getString())) / 2, dy + 50, Ui.TEXT_DARK, false);
+		int sx = unlockSquareX(), sy = unlockSquareY();
+		Ui.slot(g, sx, sy, 22);
+		g.fill(sx + 1, sy + 1, sx + 21, sy + 21, 0x40FFFFFF); // levemente mais claro, para destacar
+		String shown = shownUnlock();
+		if (!shown.isEmpty()) {
+			g.fakeItem(index.iconFor(shown), sx + 3, sy + 3);
+		}
+		boolean overSquare = Ui.in(mouseX, mouseY, sx, sy, 22, 22);
 		if (!dialogError.isEmpty()) {
-			g.text(this.font, dialogError, dx + 15, dy + 47, 0xFFAA0000, false);
+			g.text(this.font, dialogError, dx + 15, dy + 92, 0xFFAA0000, false);
 		}
 		int bw = (dialogW() - 30 - 4) / 2;
-		int by = dy + 62;
+		int by = dy + 106;
 		Ui.miniButton(g, this.font, dx + 15, by, bw, 18, Component.translatable("craftings_control.dialog.confirm"),
 				Ui.in(mouseX, mouseY, dx + 15, by, bw, 18), true);
 		Ui.miniButton(g, this.font, dx + 15 + bw + 4, by, bw, 18, Component.translatable("craftings_control.dialog.cancel"),
 				Ui.in(mouseX, mouseY, dx + 15 + bw + 4, by, bw, 18), true);
+
+		// Seletor do item principal: so tabela, sem busca, so o conteudo, por cima dos elementos de baixo
+		if (unlockPopup) {
+			int px = popX(), py = popY();
+			g.fill(px, py, px + popW(), py + popH(), 0xFF000000);
+			g.fill(px + 1, py + 1, px + popW() - 1, py + popH() - 1, 0xFF3A3A3A);
+			List<String> choices = gridChoices();
+			for (int i = 0; i < choices.size(); i++) {
+				int ix = px + 4 + (i % POP_COLS) * 18;
+				int iy = py + 4 + (i / POP_COLS) * 18;
+				boolean hov = Ui.in(mouseX, mouseY, ix, iy, 18, 18);
+				g.fill(ix, iy, ix + 18, iy + 18, hov ? 0xFF7A7CAF : 0xFF555555);
+				if (choices.get(i).equals(shown)) {
+					Ui.outline(g, ix, iy, 18, 18, 1, Ui.YELLOW);
+				}
+				g.fakeItem(index.iconFor(choices.get(i)), ix + 1, iy + 1);
+				if (hov) {
+					g.setTooltipForNextFrame(this.font, Component.literal(index.labelFor(choices.get(i))), mouseX, mouseY);
+				}
+			}
+		} else if (overSquare && !shown.isEmpty()) {
+			g.setTooltipForNextFrame(this.font, Component.literal(index.labelFor(shown)), mouseX, mouseY);
+		}
 	}
 
 	// ---------------------------------------------------------------- hit tests
@@ -827,7 +903,34 @@ public class RecipeEditorScreen extends Screen {
 		int dx = dialogX();
 		int dy = dialogY();
 		int bw = (dialogW() - 30 - 4) / 2;
-		int by = dy + 62;
+		int by = dy + 106;
+		if (unlockPopup) {
+			int px = popX(), py = popY();
+			if (Ui.in(mx, my, px, py, popW(), popH())) {
+				int col = (int) (mx - px - 4) / 18;
+				int row = (int) (my - py - 4) / 18;
+				int idx = row * POP_COLS + col;
+				List<String> choices = gridChoices();
+				if (mx >= px + 4 && my >= py + 4 && col < POP_COLS && idx >= 0 && idx < choices.size()) {
+					unlockChoice = choices.get(idx);
+					unlockPopup = false;
+				}
+				return true;
+			}
+			unlockPopup = false;
+			if (!Ui.in(mx, my, unlockSquareX(), unlockSquareY(), 22, 22)) {
+				return true;
+			}
+		}
+		if (Ui.in(mx, my, unlockSquareX(), unlockSquareY(), 22, 22)) {
+			if (event.button() == GLFW.GLFW_MOUSE_BUTTON_RIGHT) {
+				unlockChoice = "";
+				unlockPopup = false;
+			} else {
+				unlockPopup = !unlockPopup && gridChoices().size() > 1;
+			}
+			return true;
+		}
 		if (Ui.in(mx, my, dx + 15, by, bw, 18)) {
 			confirmDialog();
 		} else if (Ui.in(mx, my, dx + 15 + bw + 4, by, bw, 18)) {
@@ -859,7 +962,11 @@ public class RecipeEditorScreen extends Screen {
 			if (key == GLFW.GLFW_KEY_ENTER || key == GLFW.GLFW_KEY_KP_ENTER) {
 				confirmDialog();
 			} else if (key == GLFW.GLFW_KEY_ESCAPE) {
-				closeDialog();
+				if (unlockPopup) {
+					unlockPopup = false;
+				} else {
+					closeDialog();
+				}
 			} else if (nameBox != null) {
 				nameBox.keyPressed(event);
 			}
