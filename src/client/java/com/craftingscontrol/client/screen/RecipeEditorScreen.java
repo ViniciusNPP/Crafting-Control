@@ -1,5 +1,6 @@
 package com.craftingscontrol.client.screen;
 
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 
@@ -89,6 +90,10 @@ public class RecipeEditorScreen extends Screen {
 	/** Item principal escolhido manualmente ("" = automatico). */
 	private String unlockChoice = "";
 	private boolean unlockPopup;
+	/** Modo "escolher novo item principal" (so na edicao): tudo escurece, so a grade fica ativa. */
+	private boolean pickingMain;
+	/** Historico dos itens principais anteriores desta edicao (limpo ao salvar/sair). */
+	private final List<String> mainHistory = new ArrayList<>();
 
 	// Mensagem curta
 	private String status = "";
@@ -127,14 +132,14 @@ public class RecipeEditorScreen extends Screen {
 		ClientState.refresh();
 
 		listW = COLS * CELL_W + SCROLL_W + 4;
-		int fixed = PANEL_H + 4 + 20 + 4 + 20 + 2;
+		int fixed = PANEL_H + 4 + 20 + 4 + 20 + 2 + (editing != null ? MAIN_ROW_H : 0);
 		listH = Math.max(40, Math.min(3 * CELL_H, this.height - 8 - fixed));
 		int top = Math.max(4, (this.height - (fixed + listH)) / 2);
 
 		panelX = (this.width - PANEL_W) / 2;
 		panelY = top;
 		buttonsY = panelY + PANEL_H + 4;
-		searchY = buttonsY + 24;
+		searchY = buttonsY + 24 + (editing != null ? MAIN_ROW_H : 0);
 		listX = (this.width - listW) / 2;
 		listY = searchY + 22;
 
@@ -374,6 +379,7 @@ public class RecipeEditorScreen extends Screen {
 	}
 
 	private static final int POP_COLS = 5;
+	private static final int MAIN_ROW_H = 26;
 
 	/** Itens/tags diferentes que estao na grade, na ordem em que aparecem. */
 	private List<String> gridChoices() {
@@ -394,7 +400,105 @@ public class RecipeEditorScreen extends Screen {
 	private int popY() { return unlockSquareY() + 24; }
 
 	private String shownUnlock() {
-		return unlockChoice.isEmpty() ? MainItem.pick(index, List.of(cells)) : unlockChoice;
+		if (!unlockChoice.isEmpty() && Arrays.asList(cells).contains(unlockChoice)) {
+			return unlockChoice;
+		}
+		return MainItem.pick(index, List.of(cells));
+	}
+
+	// ---- item principal na edicao: quadrado + botao "voltar"
+	private int mainSqX() { return panelX + (PANEL_W - 22) / 2 - 12; }
+	private int mainSqY() { return buttonsY + 24; }
+	private int mainBackX() { return mainSqX() + 26; }
+
+	private void mainBack() {
+		if (!mainHistory.isEmpty()) {
+			unlockChoice = mainHistory.remove(mainHistory.size() - 1);
+		}
+	}
+
+	private void drawMainRow(GuiGraphicsExtractor g, int mx, int my) {
+		int sx = mainSqX(), sy = mainSqY();
+		Ui.slot(g, sx, sy, 22);
+		g.fill(sx + 1, sy + 1, sx + 21, sy + 21, 0x40FFFFFF);
+		String main = shownUnlock();
+		if (!main.isEmpty()) {
+			g.fakeItem(index.iconFor(main), sx + 3, sy + 3);
+		}
+		boolean active = !mainHistory.isEmpty();
+		int bx = mainBackX();
+		Ui.miniButton(g, this.font, bx, sy + 1, 20, 20, Component.empty(), Ui.in(mx, my, bx, sy + 1, 20, 20), active);
+		// seta curva "voltar" (desenhada com pixels)
+		String[] arrow = {
+				"...XXXXX...",
+				"..X.....X..",
+				".X.......X.",
+				".X.......X.",
+				"XXX......X.",
+				".X.........",
+		};
+		int color = active ? 0xFFFFFFFF : 0xFF777777;
+		for (int r = 0; r < arrow.length; r++) {
+			for (int c = 0; c < arrow[r].length(); c++) {
+				if (arrow[r].charAt(c) == 'X') {
+					g.fill(bx + 4 + c, sy + 6 + r, bx + 5 + c, sy + 7 + r, color);
+				}
+			}
+		}
+		if (Ui.in(mx, my, sx, sy, 22, 22) && !main.isEmpty()) {
+			g.setTooltipForNextFrame(this.font, Component.translatable("craftings_control.editor.main_item", index.labelFor(main)), mx, my);
+		} else if (Ui.in(mx, my, bx, sy + 1, 20, 20)) {
+			g.setTooltipForNextFrame(this.font, Component.translatable("craftings_control.editor.main_back"), mx, my);
+		}
+	}
+
+	/** Escurece tudo menos a grade 3x3 (borda amarela) enquanto se escolhe o item principal. */
+	private void drawPickOverlay(GuiGraphicsExtractor g, int mouseX, int mouseY) {
+		int gx = slotX(0), gy = slotY(0), gw = 54;
+		int dark = 0xB0000000;
+		g.fill(0, 0, this.width, gy, dark);
+		g.fill(0, gy + gw, this.width, this.height, dark);
+		g.fill(0, gy, gx, gy + gw, dark);
+		g.fill(gx + gw, gy, this.width, gy + gw, dark);
+		Ui.outline(g, gx - 2, gy - 2, gw + 4, gw + 4, 2, Ui.YELLOW);
+		int slot = gridSlotAt(mouseX, mouseY);
+		if (slot >= 0 && !cells[slot].isEmpty()) {
+			g.fill(slotX(slot), slotY(slot), slotX(slot) + 18, slotY(slot) + 18, 0x80FFFFFF);
+			g.setTooltipForNextFrame(this.font, Component.literal(index.labelFor(cells[slot])), mouseX, mouseY);
+		}
+	}
+
+	private boolean pickClick(MouseButtonEvent event) {
+		if (event.button() == GLFW.GLFW_MOUSE_BUTTON_RIGHT) {
+			pickingMain = false;
+			return true;
+		}
+		int slot = gridSlotAt(event.x(), event.y());
+		if (event.button() == GLFW.GLFW_MOUSE_BUTTON_LEFT && slot >= 0 && !cells[slot].isEmpty()) {
+			String prev = shownUnlock();
+			if (!cells[slot].equals(prev)) {
+				mainHistory.add(prev);
+				unlockChoice = cells[slot];
+			}
+			pickingMain = false;
+		}
+		return true;
+	}
+
+	private boolean mainRowClick(MouseButtonEvent event) {
+		if (event.button() != GLFW.GLFW_MOUSE_BUTTON_LEFT) {
+			return false;
+		}
+		double mx = event.x(), my = event.y();
+		if (Ui.in(mx, my, mainSqX(), mainSqY(), 22, 22) && hasGridItem()) {
+			pickingMain = true;
+			return true;
+		}
+		if (Ui.in(mx, my, mainBackX(), mainSqY() + 1, 20, 20)) {
+			mainBack();
+			return true;
+		}
+		return false;
 	}
 
 	private int dialogW() { return 230; }
@@ -422,18 +526,25 @@ public class RecipeEditorScreen extends Screen {
 
 		super.extractRenderState(g, mouseX, mouseY, delta);
 
-		int mx = dialogOpen ? -10000 : mouseX;
-		int my = dialogOpen ? -10000 : mouseY;
+		boolean locked = dialogOpen || pickingMain;
+		int mx = locked ? -10000 : mouseX;
+		int my = locked ? -10000 : mouseY;
 
 		drawCraftingPanel(g, mx, my);
 		drawSwitcher(g, mx, my);
 		drawResults(g, mx, my);
+		if (editing != null) {
+			drawMainRow(g, mx, my);
+		}
+		if (pickingMain) {
+			drawPickOverlay(g, mouseX, mouseY);
+		}
 
-		if (!dialogOpen && held != null) {
+		if (!locked && held != null) {
 			g.fakeItem(held.icon(), mouseX - 8, mouseY - 8);
 		}
 
-		if (!dialogOpen && !saveButton.active
+		if (!locked && !saveButton.active
 				&& Ui.in(mouseX, mouseY, saveButton.getX(), saveButton.getY(), saveButton.getWidth(), saveButton.getHeight())) {
 			g.setTooltipForNextFrame(this.font, saveBlockedReason(), mouseX, mouseY);
 		}
@@ -774,10 +885,16 @@ public class RecipeEditorScreen extends Screen {
 		if (dialogOpen) {
 			return dialogClick(event, doubleClick);
 		}
+		if (pickingMain) {
+			return pickClick(event);
+		}
 		double mx = event.x();
 		double my = event.y();
 		int button = event.button();
 
+		if (editing != null && mainRowClick(event)) {
+			return true;
+		}
 		if (super.mouseClicked(event, doubleClick)) {
 			if (searchBox.isFocused()) {
 				zone = Zone.SEARCH;
@@ -862,6 +979,9 @@ public class RecipeEditorScreen extends Screen {
 			scrollToMouse(event.y());
 			return true;
 		}
+		if (pickingMain) {
+			return true;
+		}
 		if (dragMode != 0 && !dialogOpen) {
 			int slot = gridSlotAt(event.x(), event.y());
 			if (slot >= 0) {
@@ -887,7 +1007,7 @@ public class RecipeEditorScreen extends Screen {
 
 	@Override
 	public boolean mouseScrolled(double mx, double my, double scrollX, double scrollY) {
-		if (dialogOpen) {
+		if (dialogOpen || pickingMain) {
 			return true;
 		}
 		if (Ui.in(mx, my, listX, listY, listW, listH) || zone == Zone.RESULTS) {
@@ -948,6 +1068,9 @@ public class RecipeEditorScreen extends Screen {
 		if (dialogOpen) {
 			return nameBox != null && nameBox.charTyped(event);
 		}
+		if (pickingMain) {
+			return true;
+		}
 		if (zone != Zone.SEARCH) {
 			// digitar em qualquer lugar leva para o campo de busca
 			setZone(Zone.SEARCH);
@@ -958,6 +1081,12 @@ public class RecipeEditorScreen extends Screen {
 	@Override
 	public boolean keyPressed(KeyEvent event) {
 		int key = event.key();
+		if (pickingMain) {
+			if (key == GLFW.GLFW_KEY_ESCAPE) {
+				pickingMain = false;
+			}
+			return true;
+		}
 		if (dialogOpen) {
 			if (key == GLFW.GLFW_KEY_ENTER || key == GLFW.GLFW_KEY_KP_ENTER) {
 				confirmDialog();

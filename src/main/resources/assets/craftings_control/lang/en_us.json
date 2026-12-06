@@ -52,5 +52,9 @@
   "craftings_control.list.filter.vanilla": "Vanilla",
   "craftings_control.list.filter.mod": "Mod",
   "craftings_control.list.filter.others": "Others",
-  "craftings_control.list.not_editable": "This recipe cannot be edited"
+  "craftings_control.list.not_editable": "This recipe cannot be edited",
+  "craftings_control.list.search": "Search recipes",
+  "craftings_control.list.search.hint": "Search by recipe name...",
+  "craftings_control.editor.main_item": "Main item: %s",
+  "craftings_control.editor.main_back": "Previous main item"
 }

@@ -7,6 +7,7 @@ import java.util.Set;
 
 import net.minecraft.core.RegistryAccess;
 import net.minecraft.server.MinecraftServer;
+import net.minecraft.util.profiling.Profiler;
 import net.minecraft.world.item.crafting.RecipeHolder;
 import net.minecraft.world.item.crafting.RecipeMap;
 
@@ -116,7 +117,14 @@ public final class RecipeApplier {
 		}
 
 		all.addAll(mine);
-		manager.craftingscontrol$setRecipes(RecipeMap.create(all));
+		RecipeMap newMap = RecipeMap.create(all);
+		try {
+			// Passa pelo caminho oficial para o livro de receitas conhecer as novas receitas.
+			manager.craftingscontrol$apply(newMap, server.getResourceManager(), Profiler.get());
+		} catch (RuntimeException | LinkageError e) {
+			CraftingsControl.LOGGER.warn("apply() oficial falhou; trocando o mapa diretamente", e);
+			manager.craftingscontrol$setRecipes(newMap);
+		}
 
 		if (sync) {
 			server.getPlayerList().reloadResources();

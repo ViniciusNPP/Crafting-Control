@@ -10,7 +10,9 @@ import org.lwjgl.glfw.GLFW;
 
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.Button;
+import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.input.CharacterEvent;
 import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.network.chat.CommonComponents;
@@ -52,6 +54,12 @@ public class RecipeListScreen extends Screen {
 	private List<Row> rows = List.of();
 	private @Nullable List<ClientState.Entry> rowsSource;
 	private @Nullable Filter rowsFilter;
+	private @Nullable String rowsQuery;
+
+	private EditBox searchBox;
+	private String searchText = "";
+	private boolean draggingScroll;
+	private static final int BAR_W = 6;
 
 	public RecipeListScreen(@Nullable Screen parent) {
 		super(Component.translatable("craftings_control.list.title"));
@@ -68,7 +76,7 @@ public class RecipeListScreen extends Screen {
 		rowsSource = null;
 
 		listX = (this.width - LIST_W) / 2;
-		listY = 48;
+		listY = 72;
 		listH = this.height - listY - 34;
 
 		// Filtros entre o titulo e o container, no canto esquerdo do container
@@ -82,10 +90,21 @@ public class RecipeListScreen extends Screen {
 				scroll = 0;
 				sel = -1;
 				updateFilterButtons();
-			}).pos(listX + i * (fw + 2), listY - 22).size(fw, 18).build();
+			}).pos(listX + i * (fw + 2), listY - 46).size(fw, 18).build();
 			addRenderableWidget(filterButtons[i]);
 		}
 		updateFilterButtons();
+
+		searchBox = new EditBox(this.font, listX, listY - 24, LIST_W, 20, Component.translatable("craftings_control.list.search"));
+		searchBox.setMaxLength(48);
+		searchBox.setHint(Component.translatable("craftings_control.list.search.hint"));
+		searchBox.setValue(searchText);
+		searchBox.setResponder(t -> {
+			searchText = t;
+			scroll = 0;
+			sel = -1;
+		});
+		addRenderableWidget(searchBox);
 
 		int bw = 150;
 		int by = this.height - 28;
@@ -116,7 +135,7 @@ public class RecipeListScreen extends Screen {
 	/** Linhas visiveis para o filtro atual. Nomes de receitas de fora do mod = nome do item; repetidos ganham " (n)". */
 	private List<Row> recipes() {
 		List<ClientState.Entry> source = ClientState.all();
-		if (source != rowsSource || rowsFilter != filter) {
+		if (source != rowsSource || rowsFilter != filter || !searchText.equals(rowsQuery)) {
 			Map<String, Integer> seen = new HashMap<>();
 			List<Row> all = new ArrayList<>();
 			for (ClientState.Entry e : source) {
@@ -129,7 +148,11 @@ public class RecipeListScreen extends Screen {
 				all.add(new Row(e, name));
 			}
 			List<Row> out = new ArrayList<>();
+			String q = searchText.trim().toLowerCase(java.util.Locale.ROOT);
 			for (Row r : all) {
+				if (!q.isEmpty() && !r.name().toLowerCase(java.util.Locale.ROOT).contains(q)) {
+					continue;
+				}
 				String src = r.entry().source();
 				boolean ok = switch (filter) {
 					case ALL -> true;
@@ -144,6 +167,7 @@ public class RecipeListScreen extends Screen {
 			rows = out;
 			rowsSource = source;
 			rowsFilter = filter;
+			rowsQuery = searchText;
 		}
 		return rows;
 	}
@@ -153,7 +177,8 @@ public class RecipeListScreen extends Screen {
 	}
 
 	private int rowAt(double mx, double my) {
-		if (!Ui.in(mx, my, listX, listY, LIST_W, listH)) {
+		int w = maxScroll() > 0 ? LIST_W - BAR_W - 2 : LIST_W; // a barra de rolagem fica fora da area clicavel das linhas
+		if (!Ui.in(mx, my, listX, listY, w, listH)) {
 			return -1;
 		}
 		int idx = (int) ((my - listY + scroll) / ROW_H);
@@ -162,7 +187,7 @@ public class RecipeListScreen extends Screen {
 
 	private boolean overTrash(double mx, double my, int row) {
 		int y = listY + row * ROW_H - (int) scroll;
-		return Ui.in(mx, my, listX + LIST_W - 24, y + 4, 20, 20);
+		return Ui.in(mx, my, listX + LIST_W - 24, y + 4, 14, 20);
 	}
 
 	@Override
@@ -258,10 +283,11 @@ public class RecipeListScreen extends Screen {
 
 		double max = maxScroll();
 		if (max > 0) {
-			int trackX = listX + LIST_W - 4;
+			int trackX = listX + LIST_W - BAR_W - 1;
+			g.fill(trackX, listY + 1, trackX + BAR_W, listY + listH - 1, 0xFF202020);
 			int thumbH = Math.max(12, (int) ((double) listH * listH / (list.size() * ROW_H)));
 			int thumbY = listY + (int) ((listH - thumbH) * (scroll / max));
-			g.fill(trackX, thumbY, trackX + 3, thumbY + thumbH, 0xFFAAAAAA);
+			g.fill(trackX + 1, thumbY, trackX + BAR_W - 1, thumbY + thumbH, draggingScroll ? 0xFFFFFFFF : 0xFFAAAAAA);
 		}
 
 		if (tooltip != null) {
@@ -297,6 +323,12 @@ public class RecipeListScreen extends Screen {
 		if (super.mouseClicked(event, doubleClick)) {
 			return true;
 		}
+		if (event.button() == GLFW.GLFW_MOUSE_BUTTON_LEFT && maxScroll() > 0
+				&& Ui.in(event.x(), event.y(), listX + LIST_W - BAR_W - 1, listY, BAR_W + 1, listH)) {
+			draggingScroll = true;
+			scrollToMouse(event.y());
+			return true;
+		}
 		int row = rowAt(event.x(), event.y());
 		if (row >= 0 && event.button() == GLFW.GLFW_MOUSE_BUTTON_LEFT) {
 			sel = row;
@@ -308,6 +340,27 @@ public class RecipeListScreen extends Screen {
 			return true;
 		}
 		return false;
+	}
+
+	private void scrollToMouse(double my) {
+		int thumbH = Math.max(12, (int) ((double) listH * listH / (recipes().size() * ROW_H)));
+		double t = (my - listY - thumbH / 2.0) / Math.max(1, listH - thumbH);
+		scroll = Math.max(0, Math.min(maxScroll(), t * maxScroll()));
+	}
+
+	@Override
+	public boolean mouseDragged(MouseButtonEvent event, double dx, double dy) {
+		if (draggingScroll) {
+			scrollToMouse(event.y());
+			return true;
+		}
+		return super.mouseDragged(event, dx, dy);
+	}
+
+	@Override
+	public boolean mouseReleased(MouseButtonEvent event) {
+		draggingScroll = false;
+		return super.mouseReleased(event);
 	}
 
 	@Override
@@ -333,7 +386,7 @@ public class RecipeListScreen extends Screen {
 				if (key == GLFW.GLFW_KEY_ENTER || key == GLFW.GLFW_KEY_KP_ENTER) {
 					open(sel);
 					return true;
-				} else if (key == GLFW.GLFW_KEY_DELETE || key == GLFW.GLFW_KEY_BACKSPACE) {
+				} else if (key == GLFW.GLFW_KEY_DELETE && !searchBox.isFocused()) {
 					delete(sel);
 					return true;
 				}
