@@ -1,4 +1,4 @@
-# Craftings control (Fabric, Minecraft 26.2) — v1.1.1
+# Craftings control (Fabric, Minecraft 26.2) — v1.1.2
 
 Crie e edite receitas da **mesa de trabalho** dentro do jogo, com uma interface visual, sem datapacks e **sem `/reload`**.
 
@@ -50,3 +50,6 @@ e reenvia os dados aos jogadores — **não relê os datapacks** (sem o travamen
 - Correção: receitas do mod agora aparecem no livro de receitas (o mapa é trocado pelo `apply` oficial do jogo).
 - Recipes list: campo de pesquisa por nome; barra de rolagem clicável/arrastável.
 - Edição: quadrado do item principal com botão "voltar" (histórico até salvar).
+
+## 1.1.2
+- Correção definitiva do livro de receitas: após trocar o mapa, chama `finalizeRecipeLoading` para o jogo gerar os displays das receitas novas.

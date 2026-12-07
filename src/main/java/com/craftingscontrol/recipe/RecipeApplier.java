@@ -125,6 +125,9 @@ public final class RecipeApplier {
 			CraftingsControl.LOGGER.warn("apply() oficial falhou; trocando o mapa diretamente", e);
 			manager.craftingscontrol$setRecipes(newMap);
 		}
+		// apply() so troca o mapa; os "displays" do livro de receitas (e propriedades de bigorna/forja etc.)
+		// so sao refeitos aqui. Sem isso o livro nao conhece as receitas novas.
+		server.overworld().recipeAccess().finalizeRecipeLoading(server.overworld().enabledFeatures());
 
 		if (sync) {
 			server.getPlayerList().reloadResources();

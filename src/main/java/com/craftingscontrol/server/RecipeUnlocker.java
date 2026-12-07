@@ -57,7 +57,10 @@ public final class RecipeUnlocker {
 			}
 		}
 		if (!toAward.isEmpty()) {
-			player.awardRecipes(toAward);
+			int added = player.awardRecipes(toAward);
+			if (added > 0) {
+				com.craftingscontrol.CraftingsControl.LOGGER.info("{} desbloqueou {} receita(s) do Craftings control", player.getName().getString(), added);
+			}
 		}
 	}
 
