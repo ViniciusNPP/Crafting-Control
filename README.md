@@ -1,4 +1,4 @@
-# Craftings control (Fabric, Minecraft 26.2) — v1.1.2
+# Craftings control (Fabric, Minecraft 26.2) — v1.2.0
 
 Crie e edite receitas da **mesa de trabalho** dentro do jogo, com uma interface visual, sem datapacks e **sem `/reload`**.
 
@@ -53,3 +53,7 @@ e reenvia os dados aos jogadores — **não relê os datapacks** (sem o travamen
 
 ## 1.1.2
 - Correção definitiva do livro de receitas: após trocar o mapa, chama `finalizeRecipeLoading` para o jogo gerar os displays das receitas novas.
+
+## 1.2.0 — Receitas pré-prontas
+Geradas automaticamente a partir dos itens registrados (vanilla e mods que sigam os nomes padrão). Configuração em `config/craftings_control/presets.json` (`enabled`, `disabled`). Regras: recolor, slab_to_block, stairs_6, stair_to_block, pane_to_glass, clay, quartz, bricks, wool_string, piston, carpet_white, carpet_wool, wall_to_block, strip_log, strip_wood, dropper_dispenser, dispenser_dropper, melon, blue_ice, packed_ice, sticks_planks, door_planks, button_planks, buttons_4, trapdoor_planks, sign_planks, hanging_sign.
+`strip_log` e `strip_wood` vêm desligadas (o machado seria consumido na bancada).

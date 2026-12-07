@@ -99,6 +99,14 @@ public final class RecipeApplier {
 				CraftingsControl.LOGGER.warn("Receita '{}' ignorada: {}", recipe.name(), built.error());
 			}
 		}
+
+		// Receitas pre-prontas (geradas a partir dos itens registrados), exceto as que o usuario ja substituiu
+		Presets.Result presets = Presets.generate(registries, pristine, new HashSet<>(replaced));
+		for (Presets.Gen gen : presets.recipes()) {
+			mine.add(gen.holder());
+			newActive.add(new Active(gen.holder(), gen.unlock()));
+		}
+		replaced.addAll(presets.replaced());
 		active = List.copyOf(newActive);
 
 		boolean anyRemoved = false;

@@ -68,6 +68,14 @@ public final class RecipeUnlocker {
 		if (unlock.isEmpty()) {
 			return false;
 		}
+		if (unlock.indexOf(',') >= 0) {
+			for (String part : unlock.split(",")) {
+				if (matches(stacks, part.trim())) {
+					return true;
+				}
+			}
+			return false;
+		}
 		if (unlock.startsWith("#")) {
 			Identifier tagId = Identifier.tryParse(unlock.substring(1));
 			if (tagId == null) {
