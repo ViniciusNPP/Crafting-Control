@@ -1,8 +1,8 @@
 package com.craftingscontrol.recipe;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Comparator;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -12,7 +12,6 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.mojang.serialization.JsonOps;
 
-import net.minecraft.core.RegistryAccess;
 import net.minecraft.resources.RegistryOps;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.world.item.crafting.Recipe;
@@ -25,57 +24,124 @@ import com.craftingscontrol.CraftingsControl;
  * no formato que a tela "Recipes list" entende.
  *
  * <p>Cada item e um {@link CustomRecipe} em JSON + {@code source} ("vanilla", "mod", "other"),
- * {@code editable} e {@code origin} (id original, para receitas que nao sao do mod).
+ * {@code editable}, {@code origin} (id da receita que ela substitui ou, para as que nao sao do jogador,
+ * o proprio id) e {@code preset} (receita pre-pronta do mod).
  */
 public final class RecipeCatalog {
 	private RecipeCatalog() {
 	}
 
+	private static RegistryOps<JsonElement> ops(MinecraftServer server) {
+		return server.registryAccess().createSerializationContext(JsonOps.INSTANCE);
+	}
+
+	/** Ordem: receitas do jogador, pre-prontas (ambas "mod") e depois as do jogo/outros mods, por resultado. */
 	public static JsonArray build(MinecraftServer server) {
-		RegistryAccess registries = server.registryAccess();
-		RegistryOps<JsonElement> ops = registries.createSerializationContext(JsonOps.INSTANCE);
-
-		List<CustomRecipe> mods = RecipeStore.load();
-		Set<String> replaced = new HashSet<>();
-		for (CustomRecipe r : mods) {
-			if (!r.replaces().isEmpty()) {
-				replaced.add(r.replaces());
-			}
-		}
-
-		List<JsonObject> others = new ArrayList<>();
-		for (RecipeHolder<?> holder : RecipeApplier.pristine()) {
-			String origin = holder.id().identifier().toString();
-			if (replaced.contains(origin)) {
-				continue;
-			}
-			try {
-				JsonObject entry = convert(ops, holder, origin);
-				if (entry != null) {
-					others.add(entry);
-				}
-			} catch (RuntimeException e) {
-				CraftingsControl.LOGGER.debug("Receita {} ignorada na lista", origin, e);
-			}
-		}
-		others.sort(Comparator.comparing((JsonObject o) -> o.get("result").getAsString())
-				.thenComparing(o -> o.get("origin").getAsString()));
+		RegistryOps<JsonElement> ops = ops(server);
+		Set<String> hidden = RecipeApplier.replacedIds();
 
 		JsonArray out = new JsonArray();
-		for (CustomRecipe r : mods) {
+		for (CustomRecipe r : RecipeStore.load()) {
 			JsonObject o = r.toJson();
 			o.addProperty("source", "mod");
 			o.addProperty("editable", true);
 			o.addProperty("origin", r.replaces());
 			out.add(o);
 		}
-		for (JsonObject o : others) {
-			out.add(o);
-		}
+		sorted(ops, RecipeApplier.presets().stream().filter(h -> !hidden.contains(id(h))).toList()).forEach(out::add);
+		sorted(ops, RecipeApplier.pristine().stream().filter(h -> !hidden.contains(id(h))).toList()).forEach(out::add);
 		return out;
 	}
 
-	private static JsonObject convert(RegistryOps<JsonElement> ops, RecipeHolder<?> holder, String origin) {
+	/**
+	 * {@code true} se a receita do jogador substitui outra (do jogo ou pre-pronta) e esta igual a ela:
+	 * nesse caso ela volta a ser a original e nao precisa mais existir como receita do mod.
+	 */
+	public static boolean restoresOriginal(MinecraftServer server, CustomRecipe recipe) {
+		if (recipe.replaces().isEmpty()) {
+			return false;
+		}
+		RegistryOps<JsonElement> ops = ops(server);
+		for (List<RecipeHolder<?>> group : List.of(RecipeApplier.pristine(), RecipeApplier.presets())) {
+			for (RecipeHolder<?> holder : group) {
+				if (id(holder).equals(recipe.replaces())) {
+					JsonObject entry = convert(ops, holder);
+					return entry != null && entry.get("editable").getAsBoolean() && sameCrafting(CustomRecipe.fromJson(entry), recipe);
+				}
+			}
+		}
+		return false;
+	}
+
+	private static String id(RecipeHolder<?> holder) {
+		return holder.id().identifier().toString();
+	}
+
+	private static List<JsonObject> sorted(RegistryOps<JsonElement> ops, List<RecipeHolder<?>> holders) {
+		List<JsonObject> list = new ArrayList<>();
+		for (RecipeHolder<?> holder : holders) {
+			try {
+				JsonObject entry = convert(ops, holder);
+				if (entry != null) {
+					list.add(entry);
+				}
+			} catch (RuntimeException e) {
+				CraftingsControl.LOGGER.debug("Receita {} ignorada na lista", id(holder), e);
+			}
+		}
+		list.sort(Comparator.comparing((JsonObject o) -> o.get("result").getAsString())
+				.thenComparing(o -> o.get("origin").getAsString()));
+		return list;
+	}
+
+	// ------------------------------------------------------------------ comparacao
+
+	/** Mesmo resultado, quantidade e receita. Com formato: o desenho vale em qualquer posicao da grade e espelhado. */
+	private static boolean sameCrafting(CustomRecipe a, CustomRecipe b) {
+		if (!a.result().equals(b.result()) || a.count() != b.count() || a.shapeless() != b.shapeless()) {
+			return false;
+		}
+		if (a.shapeless()) {
+			return sortedIngredients(a).equals(sortedIngredients(b));
+		}
+		List<List<String>> shape = shape(a);
+		List<List<String>> other = shape(b);
+		if (shape.equals(other)) {
+			return true;
+		}
+		List<List<String>> mirrored = new ArrayList<>();
+		for (List<String> row : other) {
+			List<String> copy = new ArrayList<>(row);
+			Collections.reverse(copy);
+			mirrored.add(copy);
+		}
+		return shape.equals(mirrored);
+	}
+
+	private static List<String> sortedIngredients(CustomRecipe r) {
+		return r.cells().stream().filter(c -> !c.isEmpty()).sorted().toList();
+	}
+
+	/** O desenho da receita sem as linhas e colunas vazias das bordas. */
+	private static List<List<String>> shape(CustomRecipe r) {
+		int minRow = 3, maxRow = -1, minCol = 3, maxCol = -1;
+		for (int i = 0; i < CustomRecipe.SIZE; i++) {
+			if (!r.cells().get(i).isEmpty()) {
+				minRow = Math.min(minRow, i / 3);
+				maxRow = Math.max(maxRow, i / 3);
+				minCol = Math.min(minCol, i % 3);
+				maxCol = Math.max(maxCol, i % 3);
+			}
+		}
+		List<List<String>> rows = new ArrayList<>();
+		for (int row = minRow; row <= maxRow; row++) {
+			rows.add(new ArrayList<>(r.cells().subList(row * 3 + minCol, row * 3 + maxCol + 1)));
+		}
+		return rows;
+	}
+
+	private static JsonObject convert(RegistryOps<JsonElement> ops, RecipeHolder<?> holder) {
+		String origin = id(holder);
 		Optional<JsonElement> encoded = Recipe.CODEC.encodeStart(ops, holder.value()).result();
 		if (encoded.isEmpty() || !encoded.get().isJsonObject()) {
 			return null;
@@ -153,12 +219,16 @@ public final class RecipeCatalog {
 			}
 		}
 
-		String source = "minecraft".equals(holder.id().identifier().getNamespace()) ? "vanilla" : "other";
+		// Pre-prontas aparecem como receitas do mod (mas nao sao apagaveis: editar uma delas cria uma receita que a substitui).
+		boolean preset = RecipeApplier.isPreset(holder);
+		String namespace = holder.id().identifier().getNamespace();
+		String source = preset ? "mod" : "minecraft".equals(namespace) ? "vanilla" : "other";
 		CustomRecipe recipe = new CustomRecipe("", CustomRecipe.makeId(origin.replace(':', '_')), shapeless, cells, result, count);
 		JsonObject o = recipe.toJson();
 		o.addProperty("source", source);
 		o.addProperty("editable", editable && recipe.hasIngredient());
 		o.addProperty("origin", origin);
+		o.addProperty("preset", preset);
 		return o;
 	}
 

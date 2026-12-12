@@ -94,6 +94,11 @@ public class HubScreen extends Screen {
 	}
 
 	@Override
+	public boolean isPauseScreen() {
+		return true; // pausa o jogo (mundo singleplayer) enquanto configura
+	}
+
+	@Override
 	public void onClose() {
 		this.minecraft.gui.setScreen(parent);
 	}

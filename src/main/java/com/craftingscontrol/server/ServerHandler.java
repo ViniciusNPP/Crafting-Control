@@ -2,9 +2,11 @@ package com.craftingscontrol.server;
 
 import java.util.List;
 
+import com.google.gson.JsonArray;
 import com.google.gson.JsonParser;
 
 import net.minecraft.ChatFormatting;
+import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
@@ -18,6 +20,7 @@ import com.craftingscontrol.net.Payloads;
 import com.craftingscontrol.recipe.CustomRecipe;
 import com.craftingscontrol.recipe.RecipeApplier;
 import com.craftingscontrol.recipe.RecipeBuilder;
+import com.craftingscontrol.recipe.RecipeCatalog;
 import com.craftingscontrol.recipe.RecipeStore;
 
 /** Logica do lado do servidor: permissao, salvar/apagar, aplicar e sincronizar. */
@@ -73,7 +76,7 @@ public final class ServerHandler {
 		return server.isSingleplayer() || player.permissions().hasPermission(Permissions.COMMANDS_GAMEMASTER);
 	}
 
-	public static boolean canUseCommands(net.minecraft.commands.CommandSourceStack source) {
+	public static boolean canUseCommands(CommandSourceStack source) {
 		// O jogo tambem testa esta condicao com uma fonte "de mentira" (sem servidor) ao montar a arvore de comandos.
 		MinecraftServer server = source.getServer();
 		if (server != null && server.isSingleplayer()) {
@@ -86,13 +89,23 @@ public final class ServerHandler {
 		player.sendSystemMessage(Component.translatable("craftings_control.message.no_permission").withStyle(ChatFormatting.RED));
 	}
 
-	/** Valida, salva, aplica e avisa todos os jogadores. Retorna {@code null} se deu certo, ou o erro. */
+	/**
+	 * Valida, salva, aplica e avisa todos os jogadores. Retorna {@code null} se deu certo, ou o erro.
+	 * Se a receita substitui outra e ficou igual a ela, a do mod e apagada (a original volta a valer).
+	 */
 	public static String trySave(MinecraftServer server, CustomRecipe recipe, String replacesId) {
 		RecipeBuilder.Built built = RecipeBuilder.build(server.registryAccess(), recipe);
 		if (!built.ok()) {
 			return built.error();
 		}
-		RecipeStore.upsert(recipe, replacesId);
+		if (RecipeCatalog.restoresOriginal(server, recipe)) {
+			RecipeStore.delete(recipe.id());
+			if (replacesId != null && !replacesId.isEmpty()) {
+				RecipeStore.delete(replacesId);
+			}
+		} else {
+			RecipeStore.upsert(recipe, replacesId);
+		}
 		RecipeApplier.apply(server, true);
 		broadcastList(server);
 		return null;
@@ -103,8 +116,10 @@ public final class ServerHandler {
 		if (error != null) {
 			player.sendSystemMessage(Component.translatable("craftings_control.message.invalid", error).withStyle(ChatFormatting.RED));
 		} else {
-			CraftingsControl.LOGGER.info("{} salvou a receita '{}'", player.getName().getString(), recipe.name());
-			player.sendSystemMessage(Component.translatable("craftings_control.message.saved", recipe.name()).withStyle(ChatFormatting.GREEN));
+			boolean restored = RecipeStore.find(recipe.id()) == null;
+			CraftingsControl.LOGGER.info("{} {} a receita '{}'", player.getName().getString(), restored ? "restaurou" : "salvou", recipe.name());
+			player.sendSystemMessage(Component.translatable(restored ? "craftings_control.message.restored" : "craftings_control.message.saved",
+					recipe.name()).withStyle(ChatFormatting.GREEN));
 		}
 	}
 
@@ -140,12 +155,12 @@ public final class ServerHandler {
 		if (!ServerPlayNetworking.canSend(player, Payloads.AllRecipes.TYPE)) {
 			return;
 		}
-		com.google.gson.JsonArray all = com.craftingscontrol.recipe.RecipeCatalog.build(server);
+		JsonArray all = RecipeCatalog.build(server);
 		final int pageSize = 120;
 		int pages = Math.max(1, (all.size() + pageSize - 1) / pageSize);
 		boolean edit = canEdit(server, player);
 		for (int page = 0; page < pages; page++) {
-			com.google.gson.JsonArray chunk = new com.google.gson.JsonArray();
+			JsonArray chunk = new JsonArray();
 			for (int i = page * pageSize; i < Math.min(all.size(), (page + 1) * pageSize); i++) {
 				chunk.add(all.get(i));
 			}

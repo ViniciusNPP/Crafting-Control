@@ -12,7 +12,6 @@ import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.screens.Screen;
-import net.minecraft.client.input.CharacterEvent;
 import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.network.chat.CommonComponents;
@@ -46,6 +45,11 @@ public class RecipeListScreen extends Screen {
 
 		boolean isMod() {
 			return entry.source().equals("mod");
+		}
+
+		/** Receita do jogador (a unica que pode ser apagada); as pre-prontas tambem sao "mod", mas nao sao dele. */
+		boolean isStored() {
+			return isMod() && !entry.preset();
 		}
 	}
 
@@ -117,7 +121,7 @@ public class RecipeListScreen extends Screen {
 
 	@Override
 	public boolean isPauseScreen() {
-		return false;
+		return true; // pausa o jogo (mundo singleplayer) enquanto a lista esta aberta
 	}
 
 	@Override
@@ -140,7 +144,7 @@ public class RecipeListScreen extends Screen {
 			List<Row> all = new ArrayList<>();
 			for (ClientState.Entry e : source) {
 				String name = e.recipe().name();
-				if (!e.source().equals("mod")) {
+				if (!e.source().equals("mod") || e.preset()) {
 					String base = index.labelFor(e.recipe().result());
 					int n = seen.merge(base, 1, Integer::sum) - 1;
 					name = n == 0 ? base : base + " (" + n + ")";
@@ -269,7 +273,7 @@ public class RecipeListScreen extends Screen {
 			// nome + lixeira
 			String name = Ui.fit(this.font, row.name(), nameW);
 			g.text(this.font, name, listX + LIST_W - 28 - nameW, y + 10, Ui.WHITE, false);
-			if (row.isMod()) {
+			if (row.isStored()) {
 				boolean trashHover = i == hoverRow && overTrash(mouseX, mouseY, i);
 				Ui.trash(g, listX + LIST_W - 22, y + 7, trashHover && ClientState.canSave());
 				if (trashHover) {
@@ -300,10 +304,10 @@ public class RecipeListScreen extends Screen {
 		if (!row.entry().editable()) {
 			return;
 		}
-		if (row.isMod()) {
+		if (row.isStored()) {
 			this.minecraft.gui.setScreen(new RecipeEditorScreen(this, row.recipe(), true));
 		} else {
-			// Receita do jogo/outro mod: abre como modelo; ao salvar vira uma receita do mod que substitui a original.
+			// Receita do jogo, de outro mod ou pre-pronta: abre como modelo; ao salvar vira uma receita do mod que a substitui.
 			CustomRecipe r = row.recipe();
 			CustomRecipe template = new CustomRecipe(row.name(), CustomRecipe.makeId(row.name()), r.shapeless(), r.cells(),
 					r.result(), r.count(), "", row.entry().origin());
@@ -313,7 +317,7 @@ public class RecipeListScreen extends Screen {
 
 	private void delete(int idx) {
 		Row row = recipes().get(idx);
-		if (row.isMod() && ClientState.canSave()) {
+		if (row.isStored() && ClientState.canSave()) {
 			ClientState.delete(row.recipe().id());
 		}
 	}
@@ -332,7 +336,7 @@ public class RecipeListScreen extends Screen {
 		int row = rowAt(event.x(), event.y());
 		if (row >= 0 && event.button() == GLFW.GLFW_MOUSE_BUTTON_LEFT) {
 			sel = row;
-			if (recipes().get(row).isMod() && overTrash(event.x(), event.y(), row)) {
+			if (recipes().get(row).isStored() && overTrash(event.x(), event.y(), row)) {
 				delete(row);
 			} else {
 				open(row);

@@ -1,4 +1,4 @@
-# Craftings control (Fabric, Minecraft 26.2) — v1.2.0
+# Craftings control (Fabric, Minecraft 26.2) — v1.2.1
 
 Crie e edite receitas da **mesa de trabalho** dentro do jogo, com uma interface visual, sem datapacks e **sem `/reload`**.
 
@@ -57,3 +57,9 @@ e reenvia os dados aos jogadores — **não relê os datapacks** (sem o travamen
 ## 1.2.0 — Receitas pré-prontas
 Geradas automaticamente a partir dos itens registrados (vanilla e mods que sigam os nomes padrão). Configuração em `config/craftings_control/presets.json` (`enabled`, `disabled`). Regras: recolor, slab_to_block, stairs_6, stair_to_block, pane_to_glass, clay, quartz, bricks, wool_string, piston, carpet_white, carpet_wool, wall_to_block, strip_log, strip_wood, dropper_dispenser, dispenser_dropper, melon, blue_ice, packed_ice, sticks_planks, door_planks, button_planks, buttons_4, trapdoor_planks, sign_planks, hanging_sign.
 `strip_log` e `strip_wood` vêm desligadas (o machado seria consumido na bancada).
+
+## 1.2.1
+- **Recipes list**: as receitas pré-prontas agora aparecem na categoria *Mod* (sem lixeira). Editar uma delas cria uma receita que a substitui; apagar a sua devolve a pré-pronta. Receitas do jogo trocadas por uma pré-pronta (ex.: escadas 4 → 6) deixam de aparecer duplicadas.
+- **Pausa**: Hub, editor e lista pausam o jogo (mundo singleplayer, não aberto para LAN) enquanto estão abertos.
+- **Restaurar o original**: salvar uma receita que substitui outra (do jogo, de outro mod ou pré-pronta) com o mesmo crafting da original apaga a receita do mod, e ela volta à categoria de origem. O desenho com formato vale em qualquer posição da grade (e espelhado).
+- Limpeza: código e imports sem uso removidos.

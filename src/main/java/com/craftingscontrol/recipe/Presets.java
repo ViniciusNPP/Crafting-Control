@@ -8,7 +8,6 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.HashSet;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -55,6 +54,9 @@ public final class Presets {
 
 	private static final String[] COLORS = {"white", "orange", "magenta", "light_blue", "yellow", "lime", "pink", "gray",
 			"light_gray", "cyan", "purple", "blue", "brown", "green", "red", "black"};
+
+	/** Prefixo do caminho das receitas pre-prontas ({@code craftings_control:preset/<regra>/<nome>}). */
+	public static final String PATH_PREFIX = "preset/";
 
 	private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
 
@@ -211,7 +213,7 @@ public final class Presets {
 		}
 
 		void add(String rule, String name, JsonObject json, String unlock) {
-			String path = "preset/" + rule + "/" + name.replaceAll("[^a-z0-9_./-]", "_");
+			String path = PATH_PREFIX + rule + "/" + name.replaceAll("[^a-z0-9_./-]", "_");
 			if (!usedIds.add(path)) {
 				return;
 			}
@@ -436,9 +438,7 @@ public final class Presets {
 			if (json.has("ingredients") && json.get("ingredients").isJsonArray() && !json.getAsJsonArray("ingredients").isEmpty()) {
 				first = json.getAsJsonArray("ingredients").get(0);
 			} else if (json.has("key") && json.get("key").isJsonObject()) {
-				Map<String, JsonElement> map = new LinkedHashMap<>();
-				json.getAsJsonObject("key").entrySet().forEach(e -> map.put(e.getKey(), e.getValue()));
-				first = map.values().stream().findFirst().orElse(null);
+				first = json.getAsJsonObject("key").entrySet().stream().findFirst().map(Map.Entry::getValue).orElse(null);
 			}
 			if (first == null) {
 				return "";

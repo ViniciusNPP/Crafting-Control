@@ -510,7 +510,7 @@ public class RecipeEditorScreen extends Screen {
 
 	@Override
 	public boolean isPauseScreen() {
-		return false;
+		return true; // pausa o jogo (mundo singleplayer) enquanto edita
 	}
 
 	@Override

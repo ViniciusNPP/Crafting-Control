@@ -85,10 +85,6 @@ public final class ItemIndex {
 		byId.put(id, e);
 	}
 
-	public boolean hasTags() {
-		return !tags.isEmpty();
-	}
-
 	/** Filtra por nome/id. Comecar com '#' mostra so tags. Varias palavras = todas precisam combinar. */
 	public List<SearchEntry> search(String query) {
 		String q = query == null ? "" : query.trim().toLowerCase(Locale.ROOT);
@@ -137,9 +133,5 @@ public final class ItemIndex {
 	public String labelFor(String id) {
 		SearchEntry e = byId.get(id);
 		return e != null ? e.label() : id;
-	}
-
-	public SearchEntry entryFor(String id) {
-		return byId.get(id);
 	}
 }

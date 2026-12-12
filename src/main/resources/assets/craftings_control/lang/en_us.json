@@ -56,5 +56,6 @@
   "craftings_control.list.search": "Search recipes",
   "craftings_control.list.search.hint": "Search by recipe name...",
   "craftings_control.editor.main_item": "Main item: %s",
-  "craftings_control.editor.main_back": "Previous main item"
+  "craftings_control.editor.main_back": "Previous main item",
+  "craftings_control.message.restored": "Recipe restored to the original: %s"
 }

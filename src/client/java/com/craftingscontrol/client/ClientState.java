@@ -27,8 +27,8 @@ public final class ClientState {
 	private static List<CustomRecipe> cache = List.of();
 	private static boolean canEdit = true;
 
-	/** Uma linha da lista completa. {@code source}: "vanilla", "mod" ou "other". */
-	public record Entry(CustomRecipe recipe, String source, boolean editable, String origin) {
+	/** Uma linha da lista completa. {@code source}: "vanilla", "mod" ou "other"; {@code preset}: pre-pronta do mod. */
+	public record Entry(CustomRecipe recipe, String source, boolean editable, String origin, boolean preset) {
 	}
 
 	private static List<Entry> all = List.of();
@@ -46,7 +46,7 @@ public final class ClientState {
 		if (!inWorld()) {
 			List<Entry> list = new ArrayList<>();
 			for (CustomRecipe r : RecipeStore.load()) {
-				list.add(new Entry(r, "mod", true, r.replaces()));
+				list.add(new Entry(r, "mod", true, r.replaces(), false));
 			}
 			all = list;
 		} else if (serverHasMod()) {
@@ -66,7 +66,8 @@ public final class ClientState {
 				building.add(new Entry(CustomRecipe.fromJson(o),
 						o.has("source") ? o.get("source").getAsString() : "mod",
 						!o.has("editable") || o.get("editable").getAsBoolean(),
-						o.has("origin") ? o.get("origin").getAsString() : ""));
+						o.has("origin") ? o.get("origin").getAsString() : "",
+						o.has("preset") && o.get("preset").getAsBoolean()));
 			}
 		} catch (RuntimeException ex) {
 			// pagina invalida: ignora

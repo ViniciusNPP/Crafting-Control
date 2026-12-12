@@ -6,6 +6,7 @@ import java.util.List;
 import java.util.Set;
 
 import net.minecraft.core.RegistryAccess;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.util.profiling.Profiler;
 import net.minecraft.world.item.crafting.RecipeHolder;
@@ -28,6 +29,10 @@ public final class RecipeApplier {
 
 	private static volatile List<RecipeHolder<?>> pristine = List.of();
 	private static volatile List<Active> active = List.of();
+	/** Todas as pre-prontas geradas, inclusive as que o jogador substituiu (servem para comparar ao restaurar). */
+	private static volatile List<RecipeHolder<?>> presets = List.of();
+	/** Ids de receitas (do jogo ou pre-prontas) que estao escondidas por uma receita do mod. */
+	private static volatile Set<String> replacedIds = Set.of();
 
 	private RecipeApplier() {
 	}
@@ -38,6 +43,19 @@ public final class RecipeApplier {
 
 	public static List<Active> active() {
 		return active;
+	}
+
+	public static List<RecipeHolder<?>> presets() {
+		return presets;
+	}
+
+	public static Set<String> replacedIds() {
+		return replacedIds;
+	}
+
+	public static boolean isPreset(RecipeHolder<?> holder) {
+		Identifier id = holder.id().identifier();
+		return CraftingsControl.MOD_ID.equals(id.getNamespace()) && id.getPath().startsWith(Presets.PATH_PREFIX);
 	}
 
 	/**
@@ -65,23 +83,16 @@ public final class RecipeApplier {
 		RecipeMap old = manager.craftingscontrol$getRecipes();
 
 		boolean hadOurs = false;
+		List<RecipeHolder<?>> originals = new ArrayList<>();
+		for (RecipeHolder<?> holder : old.values()) {
+			if (CraftingsControl.MOD_ID.equals(holder.id().identifier().getNamespace())) {
+				hadOurs = true;
+			} else {
+				originals.add(holder);
+			}
+		}
 		if (recapture || pristine.isEmpty()) {
-			List<RecipeHolder<?>> originals = new ArrayList<>();
-			for (RecipeHolder<?> holder : old.values()) {
-				if (CraftingsControl.MOD_ID.equals(holder.id().identifier().getNamespace())) {
-					hadOurs = true;
-				} else {
-					originals.add(holder);
-				}
-			}
 			pristine = List.copyOf(originals);
-		} else {
-			for (RecipeHolder<?> holder : old.values()) {
-				if (CraftingsControl.MOD_ID.equals(holder.id().identifier().getNamespace())) {
-					hadOurs = true;
-					break;
-				}
-			}
 		}
 
 		List<RecipeHolder<?>> mine = new ArrayList<>();
@@ -100,27 +111,30 @@ public final class RecipeApplier {
 			}
 		}
 
-		// Receitas pre-prontas (geradas a partir dos itens registrados), exceto as que o usuario ja substituiu
-		Presets.Result presets = Presets.generate(registries, pristine, new HashSet<>(replaced));
-		for (Presets.Gen gen : presets.recipes()) {
-			mine.add(gen.holder());
-			newActive.add(new Active(gen.holder(), gen.unlock()));
+		// Receitas pre-prontas (geradas a partir dos itens registrados). As que o jogador substituiu nao entram.
+		Presets.Result generated = Presets.generate(registries, pristine, new HashSet<>(replaced));
+		List<RecipeHolder<?>> allPresets = new ArrayList<>();
+		for (Presets.Gen gen : generated.recipes()) {
+			allPresets.add(gen.holder());
+			if (!replaced.contains(gen.holder().id().identifier().toString())) {
+				mine.add(gen.holder());
+				newActive.add(new Active(gen.holder(), gen.unlock()));
+			}
 		}
-		replaced.addAll(presets.replaced());
+		replaced.addAll(generated.replaced());
+		presets = List.copyOf(allPresets);
 		active = List.copyOf(newActive);
+		replacedIds = Set.copyOf(replaced);
 
-		boolean anyRemoved = false;
 		List<RecipeHolder<?>> all = new ArrayList<>(pristine.size() + mine.size());
 		for (RecipeHolder<?> holder : pristine) {
-			if (replaced.contains(holder.id().identifier().toString())) {
-				anyRemoved = true;
-			} else {
+			if (!replaced.contains(holder.id().identifier().toString())) {
 				all.add(holder);
 			}
 		}
 
 		// Nada nosso (antes e agora) e nada substituido: nao encosta em nada do jogo.
-		if (mine.isEmpty() && !hadOurs && !anyRemoved) {
+		if (mine.isEmpty() && !hadOurs && all.size() == pristine.size()) {
 			return 0;
 		}
 
@@ -133,8 +147,7 @@ public final class RecipeApplier {
 			CraftingsControl.LOGGER.warn("apply() oficial falhou; trocando o mapa diretamente", e);
 			manager.craftingscontrol$setRecipes(newMap);
 		}
-		// apply() so troca o mapa; os "displays" do livro de receitas (e propriedades de bigorna/forja etc.)
-		// so sao refeitos aqui. Sem isso o livro nao conhece as receitas novas.
+		// apply() so troca o mapa; os "displays" do livro de receitas so sao refeitos aqui.
 		server.overworld().recipeAccess().finalizeRecipeLoading(server.overworld().enabledFeatures());
 
 		if (sync) {

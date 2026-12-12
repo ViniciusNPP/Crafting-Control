@@ -44,13 +44,7 @@ public final class RecipeStore {
 		try (Reader reader = Files.newBufferedReader(file, StandardCharsets.UTF_8)) {
 			JsonElement root = JsonParser.parseReader(reader);
 			if (root.isJsonObject() && root.getAsJsonObject().has("recipes")) {
-				for (JsonElement e : root.getAsJsonObject().getAsJsonArray("recipes")) {
-					try {
-						list.add(CustomRecipe.fromJson(e.getAsJsonObject()));
-					} catch (RuntimeException ex) {
-						CraftingsControl.LOGGER.warn("Receita ignorada (invalida): {}", e, ex);
-					}
-				}
+				list.addAll(fromJsonArray(root.getAsJsonObject().getAsJsonArray("recipes")));
 			}
 		} catch (IOException | RuntimeException e) {
 			CraftingsControl.LOGGER.error("Nao foi possivel ler {}", file, e);
@@ -64,11 +58,7 @@ public final class RecipeStore {
 			Files.createDirectories(file.getParent());
 			JsonObject root = new JsonObject();
 			root.addProperty("version", 1);
-			JsonArray arr = new JsonArray();
-			for (CustomRecipe r : recipes) {
-				arr.add(r.toJson());
-			}
-			root.add("recipes", arr);
+			root.add("recipes", toJsonArray(recipes));
 			Path tmp = file.resolveSibling("recipes.json.tmp");
 			try (Writer writer = Files.newBufferedWriter(tmp, StandardCharsets.UTF_8)) {
 				GSON.toJson(root, writer);
