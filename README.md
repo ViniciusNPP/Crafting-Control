@@ -1,0 +1,68 @@
+# Craftings control (Fabric, Minecraft 26.2) — v1.2.1
+
+Crie e edite receitas da **mesa de trabalho** dentro do jogo, com uma interface visual, sem datapacks e **sem `/reload`**.
+
+## Como abrir
+* **Mod Menu** → Craftings control → Configurar (opcional: o mod funciona sem o Mod Menu).
+* `/craftingscontrol open` — abre o editor de nova receita (alias: `/newcrafting open`).
+* `/craftingscontrol open list` — abre a lista de receitas criadas.
+
+## Editor
+* Grade 3x3 → seta → quadrado de resultado. Entre eles, o botão **Posição fixa / Sem posição** (shaped / shapeless).
+* Botões: **Limpar** (só habilita com algo na mesa), **Salvar** (precisa de ≥1 item na grade e 1 no resultado), **Deletar** (ao editar), **Voltar** (sai sem salvar).
+* Campo de busca: itens (inclusive de mods) e tags (`#minecraft:planks`). Dois modos: **lista** e **tabela** (8 colunas; só o container rola).
+* Selecionar: clique ou `Enter`. Inserir na grade: botão esquerdo ou `Enter`. Remover: botão direito, `Delete` ou `Backspace`.
+* Resultado: inserir o mesmo item várias vezes aumenta a quantidade (limitada ao tamanho máximo do stack); remover diminui. O resultado só aceita itens.
+* Teclado: `Tab` alterna busca → resultados → grade; setas navegam; digitar em qualquer lugar volta para a busca.
+* Ao salvar abre o diálogo **Nome da receita** (campo já focado; `Enter` confirma, `Esc` cancela).
+
+## Comandos (nível 2; em mundo singleplayer, qualquer um)
+```
+/craftingscontrol set [shaped|shapeless] a, b, c, d, e, f, g, h, i create <item> [quantidade] [nome]
+/craftingscontrol list
+/craftingscontrol remove <nome ou id>
+/craftingscontrol apply
+```
+`a..i` são as 9 posições, linha por linha; use `null` para vazio e `#tag` para tags. Exemplo:
+```
+/craftingscontrol set minecraft:stone, minecraft:stone, null, minecraft:stone, minecraft:stone, null, minecraft:stone, minecraft:stone, null create minecraft:stone_bricks 4
+```
+
+## Como as receitas são aplicadas
+As receitas ficam em `config/craftings_control/recipes.json` (globais, valem para todos os mundos). Ao salvar/apagar, o mod troca só o mapa de receitas do servidor
+e reenvia os dados aos jogadores — **não relê os datapacks** (sem o travamento do `/reload`). Elas são reaplicadas sozinhas ao abrir o mundo e após um `/reload`.
+
+* O editor e a lista só abrem dentro de um mundo (os itens só têm ícone e nome depois que um mundo é carregado); no menu inicial os botões do Mod Menu ficam desativados.
+* Em servidor dedicado o mod precisa estar no servidor **e** no cliente. Editar exige OP nível 2.
+
+## Limitações conhecidas (beta)
+* As receitas do mod não aparecem no livro de receitas (a mesa de trabalho as reconhece normalmente). Com a gamerule `doLimitedCrafting` ligada elas não poderão ser usadas.
+* Em um mundo aberto para LAN, os convidados também contam como "singleplayer" para a permissão.
+
+## Build
+`gradle build` (Java 25, Gradle 9.5.1). O .jar fica em `build/libs/`.
+
+## Novidades da 1.1.0
+- **Livro de receitas**: receitas criadas são desbloqueadas ao ter o "item principal" no inventário. Prioridade: escolhido em *Unlock recipe* (diálogo de nome) > item mais frequente > raridade > categoria do criativo.
+- **Recipes list**: filtros All / Vanilla / Mod / Others. Receitas vanilla e de outros mods podem ser editadas (salvar cria uma receita do mod que substitui a original; apagar a do mod devolve a original). Linhas em vermelho = não editáveis.
+
+## 1.1.1
+- Correção: receitas do mod agora aparecem no livro de receitas (o mapa é trocado pelo `apply` oficial do jogo).
+- Recipes list: campo de pesquisa por nome; barra de rolagem clicável/arrastável.
+- Edição: quadrado do item principal com botão "voltar" (histórico até salvar).
+
+## 1.1.2
+- Correção definitiva do livro de receitas: após trocar o mapa, chama `finalizeRecipeLoading` para o jogo gerar os displays das receitas novas.
+
+## 1.2.0 — Receitas pré-prontas
+Geradas automaticamente a partir dos itens registrados (vanilla e mods que sigam os nomes padrão). Configuração em `config/craftings_control/presets.json` (`enabled`, `disabled`). Regras: recolor, slab_to_block, stairs_6, stair_to_block, pane_to_glass, clay, quartz, bricks, wool_string, piston, carpet_white, carpet_wool, wall_to_block, strip_log, strip_wood, dropper_dispenser, dispenser_dropper, melon, blue_ice, packed_ice, sticks_planks, door_planks, button_planks, buttons_4, trapdoor_planks, sign_planks, hanging_sign.
+`strip_log` e `strip_wood` vêm desligadas (o machado seria consumido na bancada).
+
+## 1.2.1
+- **Recipes list**: as receitas pré-prontas agora aparecem na categoria *Mod* (sem lixeira). Editar uma delas cria uma receita que a substitui; apagar a sua devolve a pré-pronta. Receitas do jogo trocadas por uma pré-pronta (ex.: escadas 4 → 6) deixam de aparecer duplicadas.
+- **Pausa**: Hub, editor e lista pausam o jogo (mundo singleplayer, não aberto para LAN) enquanto estão abertos.
+- **Restaurar o original**: salvar uma receita que substitui outra (do jogo, de outro mod ou pré-pronta) com o mesmo crafting da original apaga a receita do mod, e ela volta à categoria de origem. O desenho com formato vale em qualquer posição da grade (e espelhado).
+- Limpeza: código e imports sem uso removidos.
+- **Stripped**: as regras `strip_log` e `strip_wood` agora vêm ligadas (o `presets.json` antigo é atualizado sozinho, versão 2). O machado volta da bancada, do inventário e do crafter com 1 de dano, respeitando Unbreaking, e não gasta no criativo.
+- **Desligar pré-prontas**: na lista, cada pré-pronta tem um olho (aberto = ligada, fechado = desligada); desligada, a linha escurece e a receita original do jogo volta. Fica salvo em `disabled_recipes` no `presets.json`.
+- **Receitas não editáveis**: o tooltip da linha vermelha agora diz o motivo (ingrediente com várias opções ou resultado com componentes).

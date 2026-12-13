@@ -1,0 +1,1236 @@
+package com.craftingscontrol.client.screen;
+
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
+
+import org.jspecify.annotations.Nullable;
+import org.lwjgl.glfw.GLFW;
+
+import net.minecraft.util.Util;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.components.Button;
+import net.minecraft.client.gui.components.EditBox;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.input.CharacterEvent;
+import net.minecraft.client.input.KeyEvent;
+import net.minecraft.client.input.MouseButtonEvent;
+import net.minecraft.network.chat.Component;
+import net.minecraft.world.item.ItemStack;
+
+import com.craftingscontrol.client.ClientState;
+import com.craftingscontrol.recipe.CustomRecipe;
+
+/**
+ * Editor visual de receitas: grade 3x3 -> seta -> resultado, botoes Limpar/Salvar/Voltar,
+ * campo de busca com alternancia lista/tabela e a lista de resultados.
+ *
+ * <p>Teclado: Tab alterna entre busca / resultados / grade; setas navegam; Enter seleciona/insere;
+ * Delete ou Backspace remove. Mouse: esquerdo seleciona/insere, direito remove.
+ */
+public class RecipeEditorScreen extends Screen {
+	private static final int COLS = 8;
+	private static final int CELL_W = 40;
+	private static final int CELL_H = 30;
+	private static final int LIST_ROW_H = 20;
+	private static final int SCROLL_W = 6;
+	private static final int PANEL_W = 188;
+	private static final int PANEL_H = 84;
+
+	/** Lembra a ultima visualizacao escolhida (tabela por padrao). */
+	private static boolean tableView = true;
+
+	private enum Zone { SEARCH, RESULTS, GRID }
+
+	private final @Nullable Screen parent;
+	private final @Nullable CustomRecipe editing;
+	/** {@code true} se {@code editing} ja esta salva no mod (habilita "Delete"); {@code false} para receitas do jogo. */
+	private final boolean stored;
+
+	// Estado da receita
+	private final String[] cells = new String[CustomRecipe.SIZE];
+	private String resultId = "";
+	private int resultCount = 0;
+	private boolean shapeless;
+
+	// Busca
+	private @Nullable ItemIndex index;
+	private List<SearchEntry> filtered = List.of();
+	private String searchText = "";
+	private @Nullable SearchEntry held;
+
+	// Navegacao
+	private Zone zone = Zone.SEARCH;
+	private int resultSel = -1;
+	private int gridSel = 0; // 0..8 = grade, 9 = resultado
+	private double scroll;
+	private boolean draggingScroll;
+
+	// Arrastar com o botao pressionado: 0 = nada, 1 = esquerdo (adiciona/remove), 2 = direito (remove)
+	private int dragMode;
+	// Segurar no quadrado de resultado: +1 aumenta, -1 diminui, 0 nada
+	private int holdResult;
+	private long holdStart;
+	private long nextRepeat;
+
+	// Widgets
+	private EditBox searchBox;
+	private Button clearButton;
+	private Button saveButton;
+	private @Nullable Button deleteButton;
+	private Button backButton;
+
+	// Layout
+	private int panelX, panelY, buttonsY, searchY, listX, listY, listW, listH;
+
+	// Dialogo "Nome da receita"
+	private boolean dialogOpen;
+	private @Nullable EditBox nameBox;
+	private String dialogError = "";
+	/** Item principal escolhido manualmente ("" = automatico). */
+	private String unlockChoice = "";
+	private boolean unlockPopup;
+	/** Modo "escolher novo item principal" (so na edicao): tudo escurece, so a grade fica ativa. */
+	private boolean pickingMain;
+	/** Historico dos itens principais anteriores desta edicao (limpo ao salvar/sair). */
+	private final List<String> mainHistory = new ArrayList<>();
+
+	// Mensagem curta
+	private String status = "";
+	private long statusUntil;
+
+	public RecipeEditorScreen(@Nullable Screen parent, @Nullable CustomRecipe editing) {
+		this(parent, editing, editing != null);
+	}
+
+	public RecipeEditorScreen(@Nullable Screen parent, @Nullable CustomRecipe editing, boolean stored) {
+		super(Component.translatable(editing == null ? "craftings_control.editor.title_new" : "craftings_control.editor.title_edit"));
+		this.parent = parent;
+		this.editing = editing;
+		this.stored = stored;
+		if (editing != null) {
+			unlockChoice = editing.unlock();
+		}
+		Arrays.fill(cells, "");
+		if (editing != null) {
+			for (int i = 0; i < CustomRecipe.SIZE; i++) {
+				cells[i] = editing.cells().get(i);
+			}
+			resultId = editing.result();
+			resultCount = editing.count();
+			shapeless = editing.shapeless();
+		}
+	}
+
+	// ---------------------------------------------------------------- init / layout
+
+	@Override
+	protected void init() {
+		if (index == null) {
+			index = ItemIndex.build(this.minecraft);
+		}
+		ClientState.refresh();
+
+		listW = COLS * CELL_W + SCROLL_W + 4;
+		int fixed = PANEL_H + 4 + 20 + 4 + 20 + 2 + (editing != null ? MAIN_ROW_H : 0);
+		listH = Math.max(40, Math.min(3 * CELL_H, this.height - 8 - fixed));
+		int top = Math.max(4, (this.height - (fixed + listH)) / 2);
+
+		panelX = (this.width - PANEL_W) / 2;
+		panelY = top;
+		buttonsY = panelY + PANEL_H + 4;
+		searchY = buttonsY + 24 + (editing != null ? MAIN_ROW_H : 0);
+		listX = (this.width - listW) / 2;
+		listY = searchY + 22;
+
+		// Botoes: Limpar, Salvar, [Deletar], Voltar
+		int count = stored ? 4 : 3;
+		int gap = 4;
+		int bw = (PANEL_W - gap * (count - 1)) / count;
+		int bx = panelX;
+		clearButton = Button.builder(Component.translatable("craftings_control.button.clear"), b -> clearAll())
+				.pos(bx, buttonsY).size(bw, 20).build();
+		bx += bw + gap;
+		saveButton = Button.builder(Component.translatable("craftings_control.button.save"), b -> openDialog())
+				.pos(bx, buttonsY).size(bw, 20).build();
+		bx += bw + gap;
+		deleteButton = null;
+		if (stored) {
+			deleteButton = Button.builder(Component.translatable("craftings_control.button.delete"), b -> deleteEditing())
+					.pos(bx, buttonsY).size(bw, 20).build();
+			bx += bw + gap;
+		}
+		backButton = Button.builder(Component.translatable("craftings_control.button.back"), b -> onClose())
+				.pos(bx, buttonsY).size(bw, 20).build();
+
+		searchBox = new EditBox(this.font, listX, searchY, listW - 46, 20, Component.translatable("craftings_control.search"));
+		searchBox.setMaxLength(64);
+		searchBox.setHint(Component.translatable("craftings_control.search.hint"));
+		searchBox.setValue(searchText);
+		searchBox.setResponder(text -> {
+			searchText = text;
+			applyFilter();
+		});
+
+		addRenderableWidget(searchBox);
+		addRenderableWidget(clearButton);
+		addRenderableWidget(saveButton);
+		if (deleteButton != null) {
+			addRenderableWidget(deleteButton);
+		}
+		addRenderableWidget(backButton);
+
+		applyFilter();
+		setZone(zone);
+	}
+
+	private void applyFilter() {
+		filtered = index.search(searchText);
+		scroll = 0;
+		resultSel = filtered.isEmpty() ? -1 : 0;
+	}
+
+	private void setZone(Zone z) {
+		zone = z;
+		if (z == Zone.SEARCH) {
+			setFocused(searchBox);
+		} else {
+			setFocused(null);
+		}
+	}
+
+	private int toggleX() { return panelX + 74; }
+	private int toggleY() { return panelY + 58; }
+	private int slotX(int i) { return panelX + 14 + (i % 3) * 18; }
+	private int slotY(int i) { return panelY + 17 + (i / 3) * 18; }
+	private int resultX() { return panelX + PANEL_W - 14 - 26; }
+	private int resultY() { return panelY + 31; }
+	private int tableBtnX() { return listX + listW - 20; }
+	private int listBtnX() { return tableBtnX() - 22; }
+
+	private int rowH() { return tableView ? CELL_H : LIST_ROW_H; }
+	private int viewH() { return listH - 2; }
+
+	private int contentH() {
+		int n = filtered.size();
+		return tableView ? ((n + COLS - 1) / COLS) * CELL_H : n * LIST_ROW_H;
+	}
+
+	private double maxScroll() {
+		return Math.max(0, contentH() - viewH());
+	}
+
+	// ---------------------------------------------------------------- estado da receita
+
+	private boolean hasGridItem() {
+		for (String c : cells) {
+			if (!c.isEmpty()) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	private boolean hasAnything() {
+		return hasGridItem() || !resultId.isEmpty();
+	}
+
+	private ItemStack iconFor(String id) {
+		return index.iconFor(id);
+	}
+
+	private void say(String key) {
+		status = Component.translatable(key).getString();
+		statusUntil = Util.getMillis() + 3000;
+	}
+
+	private void clearAll() {
+		Arrays.fill(cells, "");
+		resultId = "";
+		resultCount = 0;
+	}
+
+	/** Com um item selecionado coloca; sem nada no mouse, remove o item do quadrado. */
+	private void placeCell(int i) {
+		if (held == null) {
+			cells[i] = "";
+			return;
+		}
+		cells[i] = held.id();
+	}
+
+	private void removeCell(int i) {
+		cells[i] = "";
+	}
+
+	private int maxResultCount(String id) {
+		return Math.max(1, Math.min(64, iconFor(id).getMaxStackSize()));
+	}
+
+	private void incrementResult() {
+		String target;
+		if (held != null) {
+			if (held.tag()) {
+				say("craftings_control.status.result_items_only");
+				return;
+			}
+			target = held.id();
+		} else if (!resultId.isEmpty()) {
+			target = resultId;
+		} else {
+			say("craftings_control.status.pick_first");
+			return;
+		}
+		if (!target.equals(resultId)) {
+			resultId = target;
+			resultCount = 1;
+		} else {
+			resultCount = Math.min(resultCount + 1, maxResultCount(resultId));
+		}
+	}
+
+	private void decrementResult() {
+		if (resultId.isEmpty()) {
+			return;
+		}
+		resultCount--;
+		if (resultCount <= 0) {
+			resultId = "";
+			resultCount = 0;
+		}
+	}
+
+	private void pick(int idx) {
+		if (idx < 0 || idx >= filtered.size()) {
+			return;
+		}
+		held = filtered.get(idx);
+		resultSel = idx;
+	}
+
+	private void deleteEditing() {
+		if (editing != null && stored && ClientState.canSave()) {
+			ClientState.delete(editing.id());
+			onClose();
+		}
+	}
+
+	private Component saveBlockedReason() {
+		if (!ClientState.canSave()) {
+			return ClientState.cannotSaveReason();
+		}
+		if (!hasGridItem()) {
+			return Component.translatable("craftings_control.reason.need_ingredient");
+		}
+		return Component.translatable("craftings_control.reason.need_result");
+	}
+
+	private boolean canPressSave() {
+		return hasGridItem() && !resultId.isEmpty() && ClientState.canSave();
+	}
+
+	// ---------------------------------------------------------------- dialogo de nome
+
+	private void openDialog() {
+		if (!canPressSave()) {
+			return;
+		}
+		nameBox = new EditBox(this.font, 0, 0, 200, 20, Component.translatable("craftings_control.dialog.title"));
+		nameBox.setMaxLength(48);
+		nameBox.setValue(editing != null ? editing.name() : "");
+		nameBox.setResponder(s -> dialogError = "");
+		nameBox.setFocused(true);
+		dialogError = "";
+		unlockPopup = false;
+		if (!unlockChoice.isEmpty() && !Arrays.asList(cells).contains(unlockChoice)) {
+			unlockChoice = "";
+		}
+		dialogOpen = true;
+	}
+
+	private void closeDialog() {
+		dialogOpen = false;
+		nameBox = null;
+	}
+
+	private void confirmDialog() {
+		if (nameBox == null) {
+			return;
+		}
+		String name = nameBox.getValue().trim();
+		if (name.isEmpty()) {
+			dialogError = Component.translatable("craftings_control.dialog.error_empty").getString();
+			return;
+		}
+		String id = CustomRecipe.makeId(name);
+		boolean exists = ClientState.recipes().stream().anyMatch(r -> r.id().equals(id));
+		boolean sameAsEditing = editing != null && editing.id().equals(id);
+		if (exists && !sameAsEditing) {
+			dialogError = Component.translatable("craftings_control.dialog.error_exists").getString();
+			return;
+		}
+		String unlock = unlockChoice.isEmpty() ? MainItem.pick(index, List.of(cells)) : unlockChoice;
+		String overrides = editing != null ? editing.replaces() : "";
+		CustomRecipe recipe = new CustomRecipe(name, id, shapeless, List.of(cells), resultId, resultCount, unlock, overrides);
+		String replaces = editing != null && stored && !editing.id().equals(id) ? editing.id() : "";
+		ClientState.save(recipe, replaces);
+		closeDialog();
+		onClose();
+	}
+
+	private static final int POP_COLS = 5;
+	private static final int MAIN_ROW_H = 26;
+
+	/** Itens/tags diferentes que estao na grade, na ordem em que aparecem. */
+	private List<String> gridChoices() {
+		List<String> out = new java.util.ArrayList<>();
+		for (String c : cells) {
+			if (!c.isEmpty() && !out.contains(c)) {
+				out.add(c);
+			}
+		}
+		return out;
+	}
+
+	private int unlockSquareX() { return dialogX() + (dialogW() - 22) / 2; }
+	private int unlockSquareY() { return dialogY() + 62; }
+	private int popW() { return Math.min(POP_COLS, gridChoices().size()) * 18 + 8; }
+	private int popH() { return ((gridChoices().size() + POP_COLS - 1) / POP_COLS) * 18 + 8; }
+	private int popX() { return dialogX() + (dialogW() - popW()) / 2; }
+	private int popY() { return unlockSquareY() + 24; }
+
+	private String shownUnlock() {
+		if (!unlockChoice.isEmpty() && Arrays.asList(cells).contains(unlockChoice)) {
+			return unlockChoice;
+		}
+		return MainItem.pick(index, List.of(cells));
+	}
+
+	// ---- item principal na edicao: quadrado + botao "voltar"
+	private int mainSqX() { return panelX + (PANEL_W - 22) / 2 - 12; }
+	private int mainSqY() { return buttonsY + 24; }
+	private int mainBackX() { return mainSqX() + 26; }
+
+	private void mainBack() {
+		if (!mainHistory.isEmpty()) {
+			unlockChoice = mainHistory.remove(mainHistory.size() - 1);
+		}
+	}
+
+	private void drawMainRow(GuiGraphicsExtractor g, int mx, int my) {
+		int sx = mainSqX(), sy = mainSqY();
+		Ui.slot(g, sx, sy, 22);
+		g.fill(sx + 1, sy + 1, sx + 21, sy + 21, 0x40FFFFFF);
+		String main = shownUnlock();
+		if (!main.isEmpty()) {
+			g.fakeItem(index.iconFor(main), sx + 3, sy + 3);
+		}
+		boolean active = !mainHistory.isEmpty();
+		int bx = mainBackX();
+		Ui.miniButton(g, this.font, bx, sy + 1, 20, 20, Component.empty(), Ui.in(mx, my, bx, sy + 1, 20, 20), active);
+		// seta curva "voltar" (desenhada com pixels)
+		String[] arrow = {
+				"...XXXXX...",
+				"..X.....X..",
+				".X.......X.",
+				".X.......X.",
+				"XXX......X.",
+				".X.........",
+		};
+		int color = active ? 0xFFFFFFFF : 0xFF777777;
+		for (int r = 0; r < arrow.length; r++) {
+			for (int c = 0; c < arrow[r].length(); c++) {
+				if (arrow[r].charAt(c) == 'X') {
+					g.fill(bx + 4 + c, sy + 6 + r, bx + 5 + c, sy + 7 + r, color);
+				}
+			}
+		}
+		if (Ui.in(mx, my, sx, sy, 22, 22) && !main.isEmpty()) {
+			g.setTooltipForNextFrame(this.font, Component.translatable("craftings_control.editor.main_item", index.labelFor(main)), mx, my);
+		} else if (Ui.in(mx, my, bx, sy + 1, 20, 20)) {
+			g.setTooltipForNextFrame(this.font, Component.translatable("craftings_control.editor.main_back"), mx, my);
+		}
+	}
+
+	/** Escurece tudo menos a grade 3x3 (borda amarela) enquanto se escolhe o item principal. */
+	private void drawPickOverlay(GuiGraphicsExtractor g, int mouseX, int mouseY) {
+		int gx = slotX(0), gy = slotY(0), gw = 54;
+		int dark = 0xB0000000;
+		g.fill(0, 0, this.width, gy, dark);
+		g.fill(0, gy + gw, this.width, this.height, dark);
+		g.fill(0, gy, gx, gy + gw, dark);
+		g.fill(gx + gw, gy, this.width, gy + gw, dark);
+		Ui.outline(g, gx - 2, gy - 2, gw + 4, gw + 4, 2, Ui.YELLOW);
+		int slot = gridSlotAt(mouseX, mouseY);
+		if (slot >= 0 && !cells[slot].isEmpty()) {
+			g.fill(slotX(slot), slotY(slot), slotX(slot) + 18, slotY(slot) + 18, 0x80FFFFFF);
+			g.setTooltipForNextFrame(this.font, Component.literal(index.labelFor(cells[slot])), mouseX, mouseY);
+		}
+	}
+
+	private boolean pickClick(MouseButtonEvent event) {
+		if (event.button() == GLFW.GLFW_MOUSE_BUTTON_RIGHT) {
+			pickingMain = false;
+			return true;
+		}
+		int slot = gridSlotAt(event.x(), event.y());
+		if (event.button() == GLFW.GLFW_MOUSE_BUTTON_LEFT && slot >= 0 && !cells[slot].isEmpty()) {
+			String prev = shownUnlock();
+			if (!cells[slot].equals(prev)) {
+				mainHistory.add(prev);
+				unlockChoice = cells[slot];
+			}
+			pickingMain = false;
+		}
+		return true;
+	}
+
+	private boolean mainRowClick(MouseButtonEvent event) {
+		if (event.button() != GLFW.GLFW_MOUSE_BUTTON_LEFT) {
+			return false;
+		}
+		double mx = event.x(), my = event.y();
+		if (Ui.in(mx, my, mainSqX(), mainSqY(), 22, 22) && hasGridItem()) {
+			pickingMain = true;
+			return true;
+		}
+		if (Ui.in(mx, my, mainBackX(), mainSqY() + 1, 20, 20)) {
+			mainBack();
+			return true;
+		}
+		return false;
+	}
+
+	private int dialogW() { return 230; }
+	private int dialogH() { return 128; }
+	private int dialogX() { return (this.width - dialogW()) / 2; }
+	private int dialogY() { return (this.height - dialogH()) / 2; }
+
+	// ---------------------------------------------------------------- render
+
+	@Override
+	public boolean isPauseScreen() {
+		return true; // pausa o jogo (mundo singleplayer) enquanto edita
+	}
+
+	@Override
+	public void onClose() {
+		this.minecraft.gui.setScreen(parent);
+	}
+
+	@Override
+	public void extractRenderState(GuiGraphicsExtractor g, int mouseX, int mouseY, float delta) {
+		clearButton.active = hasAnything();
+		saveButton.active = canPressSave();
+		tickHoldResult(mouseX, mouseY);
+
+		super.extractRenderState(g, mouseX, mouseY, delta);
+
+		boolean locked = dialogOpen || pickingMain;
+		int mx = locked ? -10000 : mouseX;
+		int my = locked ? -10000 : mouseY;
+
+		drawCraftingPanel(g, mx, my);
+		drawSwitcher(g, mx, my);
+		drawResults(g, mx, my);
+		if (editing != null) {
+			drawMainRow(g, mx, my);
+		}
+		if (pickingMain) {
+			drawPickOverlay(g, mouseX, mouseY);
+		}
+
+		if (!locked && held != null) {
+			g.fakeItem(held.icon(), mouseX - 8, mouseY - 8);
+		}
+
+		if (!locked && !saveButton.active
+				&& Ui.in(mouseX, mouseY, saveButton.getX(), saveButton.getY(), saveButton.getWidth(), saveButton.getHeight())) {
+			g.setTooltipForNextFrame(this.font, saveBlockedReason(), mouseX, mouseY);
+		}
+
+		if (dialogOpen) {
+			drawDialog(g, mouseX, mouseY, delta);
+		}
+	}
+
+	/** Segurando o botao no resultado: repete a cada 0,5 s e vai acelerando quanto mais tempo segurar. */
+	private void tickHoldResult(int mouseX, int mouseY) {
+		if (holdResult == 0 || dialogOpen) {
+			return;
+		}
+		long now = Util.getMillis();
+		if (now < nextRepeat || !Ui.in(mouseX, mouseY, resultX(), resultY(), 26, 26)) {
+			return;
+		}
+		if (holdResult > 0) {
+			incrementResult();
+		} else {
+			decrementResult();
+		}
+		double seconds = (now - holdStart) / 1000.0;
+		nextRepeat = now + (long) Math.max(30.0, 500.0 / (1.0 + seconds * 1.5));
+	}
+
+	private void startHoldResult(int direction) {
+		holdResult = direction;
+		holdStart = Util.getMillis();
+		nextRepeat = holdStart + 500;
+	}
+
+	private void drawCraftingPanel(GuiGraphicsExtractor g, int mx, int my) {
+		Ui.panel(g, panelX, panelY, PANEL_W, PANEL_H);
+		g.text(this.font, this.title.getString(), panelX + 8, panelY + 6, Ui.TEXT_DARK, false);
+		if (!status.isEmpty() && Util.getMillis() < statusUntil) {
+			int w = this.font.width(status);
+			g.text(this.font, status, panelX + PANEL_W - 8 - w, panelY + 6, 0xFFAA0000, false);
+		}
+
+		for (int i = 0; i < CustomRecipe.SIZE; i++) {
+			int sx = slotX(i);
+			int sy = slotY(i);
+			Ui.slot(g, sx, sy, 18);
+			if (!cells[i].isEmpty()) {
+				g.fakeItem(iconFor(cells[i]), sx + 1, sy + 1);
+				if (CustomRecipe.isTag(cells[i])) {
+					g.text(this.font, "#", sx + 11, sy + 9, Ui.AQUA, true);
+				}
+			}
+			boolean hover = Ui.in(mx, my, sx, sy, 18, 18);
+			if (hover) {
+				g.fill(sx + 1, sy + 1, sx + 17, sy + 17, 0x80FFFFFF);
+				if (!cells[i].isEmpty()) {
+					g.setTooltipForNextFrame(this.font, Component.literal(index.labelFor(cells[i])), mx, my);
+				}
+			}
+			if (zone == Zone.GRID && gridSel == i && !dialogOpen) {
+				Ui.outline(g, sx - 1, sy - 1, 20, 20, 1, Ui.YELLOW);
+			}
+		}
+
+		Ui.arrow(g, panelX + 97, panelY + 37);
+
+		int rx = resultX();
+		int ry = resultY();
+		Ui.slot(g, rx, ry, 26);
+		if (!resultId.isEmpty()) {
+			ItemStack icon = iconFor(resultId);
+			g.fakeItem(icon, rx + 5, ry + 5);
+			g.itemDecorations(this.font, icon, rx + 5, ry + 5, resultCount > 1 ? String.valueOf(resultCount) : null);
+		}
+		if (Ui.in(mx, my, rx, ry, 26, 26)) {
+			g.fill(rx + 1, ry + 1, rx + 25, ry + 25, 0x60FFFFFF);
+			if (!resultId.isEmpty()) {
+				g.setTooltipForNextFrame(this.font, Component.literal(resultCount + "x " + index.labelFor(resultId)), mx, my);
+			}
+		}
+		if (zone == Zone.GRID && gridSel == 9 && !dialogOpen) {
+			Ui.outline(g, rx - 1, ry - 1, 28, 28, 1, Ui.YELLOW);
+		}
+
+		boolean toggleHover = Ui.in(mx, my, toggleX(), toggleY(), 68, 16);
+		Ui.miniButton(g, this.font, toggleX(), toggleY(), 68, 16,
+				Component.translatable(shapeless ? "craftings_control.shapeless" : "craftings_control.shaped"), toggleHover, true);
+		if (toggleHover) {
+			g.setTooltipForNextFrame(this.font,
+					Component.translatable(shapeless ? "craftings_control.shapeless.tooltip" : "craftings_control.shaped.tooltip"), mx, my);
+		}
+	}
+
+	private void drawSwitcher(GuiGraphicsExtractor g, int mx, int my) {
+		int y = searchY;
+		drawSwitcherButton(g, listBtnX(), y, !tableView, Ui.in(mx, my, listBtnX(), y, 20, 20), false);
+		drawSwitcherButton(g, tableBtnX(), y, tableView, Ui.in(mx, my, tableBtnX(), y, 20, 20), true);
+		if (Ui.in(mx, my, listBtnX(), y, 20, 20)) {
+			g.setTooltipForNextFrame(this.font, Component.translatable("craftings_control.view.list"), mx, my);
+		} else if (Ui.in(mx, my, tableBtnX(), y, 20, 20)) {
+			g.setTooltipForNextFrame(this.font, Component.translatable("craftings_control.view.table"), mx, my);
+		}
+	}
+
+	private void drawSwitcherButton(GuiGraphicsExtractor g, int x, int y, boolean selected, boolean hover, boolean table) {
+		g.fill(x, y, x + 20, y + 20, 0xFF000000);
+		g.fill(x + 1, y + 1, x + 19, y + 19, selected ? 0xFF8F8F8F : hover ? 0xFF7A7CAF : 0xFF5A5A5A);
+		if (selected) {
+			Ui.outline(g, x, y, 20, 20, 1, Ui.WHITE);
+		}
+		int c = Ui.WHITE;
+		if (table) {
+			// 4 quadrados (2x2)
+			g.fill(x + 4, y + 4, x + 9, y + 9, c);
+			g.fill(x + 11, y + 4, x + 16, y + 9, c);
+			g.fill(x + 4, y + 11, x + 9, y + 16, c);
+			g.fill(x + 11, y + 11, x + 16, y + 16, c);
+		} else {
+			// 3 linhas: quadradinho + retangulo
+			for (int i = 0; i < 3; i++) {
+				int ly = y + 4 + i * 5;
+				g.fill(x + 3, ly, x + 6, ly + 3, c);
+				g.fill(x + 8, ly, x + 17, ly + 3, c);
+			}
+		}
+	}
+
+	private void drawResults(GuiGraphicsExtractor g, int mx, int my) {
+		g.fill(listX, listY, listX + listW, listY + listH, 0xA0000000);
+		Ui.outline(g, listX, listY, listW, listH, 1, 0xFF555555);
+
+		int left = listX + 1;
+		int top = listY + 1;
+		int viewW = listW - SCROLL_W - 3;
+		int hovered = entryAt(mx, my);
+
+		g.enableScissor(listX + 1, listY + 1, listX + listW - 1, listY + listH - 1);
+		int n = filtered.size();
+		int rh = rowH();
+		int first = Math.max(0, (int) (scroll / rh));
+		int perRow = tableView ? COLS : 1;
+		int last = Math.min(n - 1, (int) ((scroll + viewH()) / rh + 1) * perRow - 1 + perRow);
+		for (int idx = first * perRow; idx <= last && idx < n; idx++) {
+			SearchEntry e = filtered.get(idx);
+			boolean hover = idx == hovered;
+			boolean selected = zone == Zone.RESULTS && idx == resultSel && !dialogOpen;
+			boolean isHeld = held != null && held.id().equals(e.id());
+			if (tableView) {
+				int x = left + 1 + (idx % COLS) * CELL_W;
+				int y = top + (idx / COLS) * CELL_H - (int) scroll;
+				drawTableCell(g, e, x, y, hover, selected, isHeld);
+			} else {
+				int y = top + idx * LIST_ROW_H - (int) scroll;
+				drawListRow(g, e, left, y, viewW, hover, selected, isHeld);
+			}
+		}
+		g.disableScissor();
+
+		if (n == 0) {
+			String empty = Component.translatable("craftings_control.search.empty").getString();
+			g.text(this.font, empty, listX + (listW - this.font.width(empty)) / 2, listY + listH / 2 - 4, Ui.GRAY, false);
+		}
+
+		// barra de rolagem
+		double max = maxScroll();
+		if (max > 0) {
+			int trackX = listX + listW - SCROLL_W - 1;
+			int trackH = viewH();
+			g.fill(trackX, listY + 1, trackX + SCROLL_W, listY + 1 + trackH, 0x80000000);
+			int thumbH = Math.max(12, (int) ((double) trackH * trackH / contentH()));
+			int thumbY = listY + 1 + (int) ((trackH - thumbH) * (scroll / max));
+			g.fill(trackX, thumbY, trackX + SCROLL_W, thumbY + thumbH, draggingScroll ? Ui.WHITE : 0xFFAAAAAA);
+		}
+
+		if (hovered >= 0) {
+			SearchEntry e = filtered.get(hovered);
+			String tip = e.tag() ? e.id() + " (" + e.size() + ")" : e.name() + " (" + e.id() + ")";
+			g.setTooltipForNextFrame(this.font, Component.literal(tip), mx, my);
+		}
+	}
+
+	private void drawTableCell(GuiGraphicsExtractor g, SearchEntry e, int x, int y, boolean hover, boolean selected, boolean isHeld) {
+		if (hover) {
+			g.fill(x, y, x + CELL_W, y + CELL_H, 0x30FFFFFF);
+		}
+		if (isHeld) {
+			Ui.outline(g, x, y, CELL_W, CELL_H, 1, Ui.GREEN);
+		}
+		if (selected) {
+			Ui.outline(g, x, y, CELL_W, CELL_H, 1, Ui.YELLOW);
+		}
+		g.fakeItem(e.icon(), x + (CELL_W - 16) / 2, y + 2);
+		if (e.tag()) {
+			g.text(this.font, "#", x + (CELL_W - 16) / 2 + 10, y + 10, Ui.AQUA, true);
+		}
+		String text = Ui.fit(this.font, e.label(), CELL_W - 2);
+		g.text(this.font, text, x + (CELL_W - this.font.width(text)) / 2, y + 20, e.tag() ? Ui.AQUA : Ui.WHITE, false);
+	}
+
+	private void drawListRow(GuiGraphicsExtractor g, SearchEntry e, int x, int y, int w, boolean hover, boolean selected, boolean isHeld) {
+		if (hover) {
+			g.fill(x, y, x + w, y + LIST_ROW_H, 0x30FFFFFF);
+		}
+		if (isHeld) {
+			Ui.outline(g, x, y, w, LIST_ROW_H, 1, Ui.GREEN);
+		}
+		if (selected) {
+			Ui.outline(g, x, y, w, LIST_ROW_H, 1, Ui.YELLOW);
+		}
+		g.fakeItem(e.icon(), x + 4, y + 2);
+		String text = Ui.fit(this.font, e.label(), w - 30);
+		g.text(this.font, text, x + 26, y + 6, e.tag() ? Ui.AQUA : Ui.WHITE, false);
+	}
+
+	private void drawDialog(GuiGraphicsExtractor g, int mouseX, int mouseY, float delta) {
+		g.fill(0, 0, this.width, this.height, 0xB0000000);
+		int dx = dialogX();
+		int dy = dialogY();
+		Ui.panel(g, dx, dy, dialogW(), dialogH());
+		Component title = Component.translatable("craftings_control.dialog.title");
+		g.text(this.font, title.getString(), dx + (dialogW() - this.font.width(title.getString())) / 2, dy + 9, Ui.TEXT_DARK, false);
+
+		if (nameBox != null) {
+			nameBox.setPosition(dx + 15, dy + 24);
+			nameBox.setWidth(dialogW() - 30);
+			nameBox.setFocused(true);
+			nameBox.extractRenderState(g, mouseX, mouseY, delta);
+		}
+		Component unlockTitle = Component.translatable("craftings_control.dialog.unlock");
+		g.text(this.font, unlockTitle.getString(), dx + (dialogW() - this.font.width(unlockTitle.getString())) / 2, dy + 50, Ui.TEXT_DARK, false);
+		int sx = unlockSquareX(), sy = unlockSquareY();
+		Ui.slot(g, sx, sy, 22);
+		g.fill(sx + 1, sy + 1, sx + 21, sy + 21, 0x40FFFFFF); // levemente mais claro, para destacar
+		String shown = shownUnlock();
+		if (!shown.isEmpty()) {
+			g.fakeItem(index.iconFor(shown), sx + 3, sy + 3);
+		}
+		boolean overSquare = Ui.in(mouseX, mouseY, sx, sy, 22, 22);
+		if (!dialogError.isEmpty()) {
+			g.text(this.font, dialogError, dx + 15, dy + 92, 0xFFAA0000, false);
+		}
+		int bw = (dialogW() - 30 - 4) / 2;
+		int by = dy + 106;
+		Ui.miniButton(g, this.font, dx + 15, by, bw, 18, Component.translatable("craftings_control.dialog.confirm"),
+				Ui.in(mouseX, mouseY, dx + 15, by, bw, 18), true);
+		Ui.miniButton(g, this.font, dx + 15 + bw + 4, by, bw, 18, Component.translatable("craftings_control.dialog.cancel"),
+				Ui.in(mouseX, mouseY, dx + 15 + bw + 4, by, bw, 18), true);
+
+		// Seletor do item principal: so tabela, sem busca, so o conteudo, por cima dos elementos de baixo
+		if (unlockPopup) {
+			int px = popX(), py = popY();
+			g.fill(px, py, px + popW(), py + popH(), 0xFF000000);
+			g.fill(px + 1, py + 1, px + popW() - 1, py + popH() - 1, 0xFF3A3A3A);
+			List<String> choices = gridChoices();
+			for (int i = 0; i < choices.size(); i++) {
+				int ix = px + 4 + (i % POP_COLS) * 18;
+				int iy = py + 4 + (i / POP_COLS) * 18;
+				boolean hov = Ui.in(mouseX, mouseY, ix, iy, 18, 18);
+				g.fill(ix, iy, ix + 18, iy + 18, hov ? 0xFF7A7CAF : 0xFF555555);
+				if (choices.get(i).equals(shown)) {
+					Ui.outline(g, ix, iy, 18, 18, 1, Ui.YELLOW);
+				}
+				g.fakeItem(index.iconFor(choices.get(i)), ix + 1, iy + 1);
+				if (hov) {
+					g.setTooltipForNextFrame(this.font, Component.literal(index.labelFor(choices.get(i))), mouseX, mouseY);
+				}
+			}
+		} else if (overSquare && !shown.isEmpty()) {
+			g.setTooltipForNextFrame(this.font, Component.literal(index.labelFor(shown)), mouseX, mouseY);
+		}
+	}
+
+	// ---------------------------------------------------------------- hit tests
+
+	/** Indice do item sob o mouse na lista/tabela, ou -1. */
+	private int entryAt(double mx, double my) {
+		int viewW = listW - SCROLL_W - 3;
+		if (!Ui.in(mx, my, listX + 1, listY + 1, viewW, viewH())) {
+			return -1;
+		}
+		double ry = my - (listY + 1) + scroll;
+		int idx;
+		if (tableView) {
+			int col = (int) ((mx - (listX + 2)) / CELL_W);
+			if (col < 0 || col >= COLS) {
+				return -1;
+			}
+			idx = (int) (ry / CELL_H) * COLS + col;
+		} else {
+			idx = (int) (ry / LIST_ROW_H);
+		}
+		return idx >= 0 && idx < filtered.size() ? idx : -1;
+	}
+
+	private int gridSlotAt(double mx, double my) {
+		for (int i = 0; i < CustomRecipe.SIZE; i++) {
+			if (Ui.in(mx, my, slotX(i), slotY(i), 18, 18)) {
+				return i;
+			}
+		}
+		return -1;
+	}
+
+	private boolean overScrollbar(double mx, double my) {
+		int trackX = listX + listW - SCROLL_W - 1;
+		return maxScroll() > 0 && Ui.in(mx, my, trackX, listY + 1, SCROLL_W, viewH());
+	}
+
+	private void scrollToMouse(double my) {
+		double max = maxScroll();
+		if (max <= 0) {
+			return;
+		}
+		int trackH = viewH();
+		int thumbH = Math.max(12, (int) ((double) trackH * trackH / contentH()));
+		double ratio = (my - (listY + 1) - thumbH / 2.0) / (trackH - thumbH);
+		scroll = Math.max(0, Math.min(max, ratio * max));
+	}
+
+	private void ensureVisible() {
+		if (resultSel < 0) {
+			return;
+		}
+		int rh = rowH();
+		int row = tableView ? resultSel / COLS : resultSel;
+		double rowTop = (double) row * rh;
+		if (rowTop < scroll) {
+			scroll = rowTop;
+		} else if (rowTop + rh > scroll + viewH()) {
+			scroll = rowTop + rh - viewH();
+		}
+		scroll = Math.max(0, Math.min(maxScroll(), scroll));
+	}
+
+	// ---------------------------------------------------------------- mouse
+
+	@Override
+	public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
+		if (dialogOpen) {
+			return dialogClick(event, doubleClick);
+		}
+		if (pickingMain) {
+			return pickClick(event);
+		}
+		double mx = event.x();
+		double my = event.y();
+		int button = event.button();
+
+		if (editing != null && mainRowClick(event)) {
+			return true;
+		}
+		if (super.mouseClicked(event, doubleClick)) {
+			if (searchBox.isFocused()) {
+				zone = Zone.SEARCH;
+			}
+			return true;
+		}
+
+		boolean left = button == GLFW.GLFW_MOUSE_BUTTON_LEFT;
+		boolean right = button == GLFW.GLFW_MOUSE_BUTTON_RIGHT;
+
+		if (left && Ui.in(mx, my, toggleX(), toggleY(), 68, 16)) {
+			shapeless = !shapeless;
+			return true;
+		}
+		if (left && Ui.in(mx, my, listBtnX(), searchY, 20, 20)) {
+			setView(false);
+			return true;
+		}
+		if (left && Ui.in(mx, my, tableBtnX(), searchY, 20, 20)) {
+			setView(true);
+			return true;
+		}
+
+		int slot = gridSlotAt(mx, my);
+		if (slot >= 0) {
+			setZone(Zone.GRID);
+			gridSel = slot;
+			if (left) {
+				placeCell(slot);
+				dragMode = 1;
+			} else if (right) {
+				removeCell(slot);
+				dragMode = 2;
+			}
+			return true;
+		}
+		if (Ui.in(mx, my, resultX(), resultY(), 26, 26)) {
+			setZone(Zone.GRID);
+			gridSel = 9;
+			if (left) {
+				incrementResult();
+				startHoldResult(1);
+			} else if (right) {
+				decrementResult();
+				startHoldResult(-1);
+			}
+			return true;
+		}
+
+		if (left && overScrollbar(mx, my)) {
+			draggingScroll = true;
+			scrollToMouse(my);
+			return true;
+		}
+		int idx = entryAt(mx, my);
+		if (idx >= 0 && left) {
+			setZone(Zone.RESULTS);
+			pick(idx);
+			dragMode = 1; // pode arrastar ate a grade segurando o botao
+			return true;
+		}
+		if (right) {
+			// botao direito fora da grade/resultado: desseleciona o item
+			held = null;
+			return true;
+		}
+		return false;
+	}
+
+	private void setView(boolean table) {
+		if (tableView != table) {
+			double ratio = maxScroll() > 0 ? scroll / maxScroll() : 0;
+			tableView = table;
+			scroll = Math.min(maxScroll(), ratio * maxScroll());
+			ensureVisible();
+		}
+	}
+
+	@Override
+	public boolean mouseDragged(MouseButtonEvent event, double dx, double dy) {
+		if (draggingScroll) {
+			scrollToMouse(event.y());
+			return true;
+		}
+		if (pickingMain) {
+			return true;
+		}
+		if (dragMode != 0 && !dialogOpen) {
+			int slot = gridSlotAt(event.x(), event.y());
+			if (slot >= 0) {
+				gridSel = slot;
+				if (dragMode == 1) {
+					placeCell(slot);
+				} else {
+					removeCell(slot);
+				}
+			}
+			return true;
+		}
+		return super.mouseDragged(event, dx, dy);
+	}
+
+	@Override
+	public boolean mouseReleased(MouseButtonEvent event) {
+		draggingScroll = false;
+		dragMode = 0;
+		holdResult = 0;
+		return super.mouseReleased(event);
+	}
+
+	@Override
+	public boolean mouseScrolled(double mx, double my, double scrollX, double scrollY) {
+		if (dialogOpen || pickingMain) {
+			return true;
+		}
+		if (Ui.in(mx, my, listX, listY, listW, listH) || zone == Zone.RESULTS) {
+			scroll = Math.max(0, Math.min(maxScroll(), scroll - scrollY * rowH()));
+			return true;
+		}
+		return super.mouseScrolled(mx, my, scrollX, scrollY);
+	}
+
+	private boolean dialogClick(MouseButtonEvent event, boolean doubleClick) {
+		double mx = event.x();
+		double my = event.y();
+		int dx = dialogX();
+		int dy = dialogY();
+		int bw = (dialogW() - 30 - 4) / 2;
+		int by = dy + 106;
+		if (unlockPopup) {
+			int px = popX(), py = popY();
+			if (Ui.in(mx, my, px, py, popW(), popH())) {
+				int col = (int) (mx - px - 4) / 18;
+				int row = (int) (my - py - 4) / 18;
+				int idx = row * POP_COLS + col;
+				List<String> choices = gridChoices();
+				if (mx >= px + 4 && my >= py + 4 && col < POP_COLS && idx >= 0 && idx < choices.size()) {
+					unlockChoice = choices.get(idx);
+					unlockPopup = false;
+				}
+				return true;
+			}
+			unlockPopup = false;
+			if (!Ui.in(mx, my, unlockSquareX(), unlockSquareY(), 22, 22)) {
+				return true;
+			}
+		}
+		if (Ui.in(mx, my, unlockSquareX(), unlockSquareY(), 22, 22)) {
+			if (event.button() == GLFW.GLFW_MOUSE_BUTTON_RIGHT) {
+				unlockChoice = "";
+				unlockPopup = false;
+			} else {
+				unlockPopup = !unlockPopup && gridChoices().size() > 1;
+			}
+			return true;
+		}
+		if (Ui.in(mx, my, dx + 15, by, bw, 18)) {
+			confirmDialog();
+		} else if (Ui.in(mx, my, dx + 15 + bw + 4, by, bw, 18)) {
+			closeDialog();
+		} else if (nameBox != null) {
+			nameBox.mouseClicked(event, doubleClick);
+		}
+		return true;
+	}
+
+	// ---------------------------------------------------------------- teclado
+
+	@Override
+	public boolean charTyped(CharacterEvent event) {
+		if (dialogOpen) {
+			return nameBox != null && nameBox.charTyped(event);
+		}
+		if (pickingMain) {
+			return true;
+		}
+		if (zone != Zone.SEARCH) {
+			// digitar em qualquer lugar leva para o campo de busca
+			setZone(Zone.SEARCH);
+		}
+		return super.charTyped(event);
+	}
+
+	@Override
+	public boolean keyPressed(KeyEvent event) {
+		int key = event.key();
+		if (pickingMain) {
+			if (key == GLFW.GLFW_KEY_ESCAPE) {
+				pickingMain = false;
+			}
+			return true;
+		}
+		if (dialogOpen) {
+			if (key == GLFW.GLFW_KEY_ENTER || key == GLFW.GLFW_KEY_KP_ENTER) {
+				confirmDialog();
+			} else if (key == GLFW.GLFW_KEY_ESCAPE) {
+				if (unlockPopup) {
+					unlockPopup = false;
+				} else {
+					closeDialog();
+				}
+			} else if (nameBox != null) {
+				nameBox.keyPressed(event);
+			}
+			return true;
+		}
+
+		if (key == GLFW.GLFW_KEY_TAB) {
+			setZone(switch (zone) {
+				case SEARCH -> Zone.RESULTS;
+				case RESULTS -> Zone.GRID;
+				case GRID -> Zone.SEARCH;
+			});
+			if (zone == Zone.RESULTS && resultSel < 0 && !filtered.isEmpty()) {
+				resultSel = 0;
+			}
+			return true;
+		}
+
+		boolean enter = key == GLFW.GLFW_KEY_ENTER || key == GLFW.GLFW_KEY_KP_ENTER;
+		boolean remove = key == GLFW.GLFW_KEY_DELETE || key == GLFW.GLFW_KEY_BACKSPACE;
+
+		switch (zone) {
+			case SEARCH -> {
+				if ((key == GLFW.GLFW_KEY_DOWN || enter) && !filtered.isEmpty()) {
+					setZone(Zone.RESULTS);
+					if (resultSel < 0) {
+						resultSel = 0;
+					}
+					ensureVisible();
+					return true;
+				}
+				return super.keyPressed(event);
+			}
+			case RESULTS -> {
+				if (key == GLFW.GLFW_KEY_ESCAPE) {
+					return super.keyPressed(event);
+				}
+				if (remove) {
+					// Backspace/Delete na lista volta para a busca e apaga
+					setZone(Zone.SEARCH);
+					return searchBox.keyPressed(event);
+				}
+				return resultsKey(key, enter);
+			}
+			case GRID -> {
+				if (key == GLFW.GLFW_KEY_ESCAPE) {
+					return super.keyPressed(event);
+				}
+				return gridKey(key, enter, remove);
+			}
+		}
+		return super.keyPressed(event);
+	}
+
+	private boolean resultsKey(int key, boolean enter) {
+		int n = filtered.size();
+		if (n == 0) {
+			setZone(Zone.SEARCH);
+			return true;
+		}
+		int step = tableView ? COLS : 1;
+		switch (key) {
+			case GLFW.GLFW_KEY_RIGHT -> {
+				if (tableView) {
+					resultSel = Math.min(n - 1, resultSel + 1);
+				}
+			}
+			case GLFW.GLFW_KEY_LEFT -> {
+				if (tableView) {
+					resultSel = Math.max(0, resultSel - 1);
+				}
+			}
+			case GLFW.GLFW_KEY_DOWN -> resultSel = Math.min(n - 1, resultSel + step);
+			case GLFW.GLFW_KEY_UP -> {
+				if (resultSel - step < 0) {
+					setZone(Zone.SEARCH);
+					return true;
+				}
+				resultSel -= step;
+			}
+			case GLFW.GLFW_KEY_PAGE_DOWN -> resultSel = Math.min(n - 1, resultSel + step * 3);
+			case GLFW.GLFW_KEY_PAGE_UP -> resultSel = Math.max(0, resultSel - step * 3);
+			case GLFW.GLFW_KEY_HOME -> resultSel = 0;
+			case GLFW.GLFW_KEY_END -> resultSel = n - 1;
+			default -> {
+				if (enter) {
+					pick(resultSel);
+					setZone(Zone.GRID); // proximo passo: escolher onde colocar
+					return true;
+				}
+				return false;
+			}
+		}
+		ensureVisible();
+		return true;
+	}
+
+	private boolean gridKey(int key, boolean enter, boolean remove) {
+		int row = gridSel / 3;
+		int col = gridSel % 3;
+		switch (key) {
+			case GLFW.GLFW_KEY_LEFT -> gridSel = gridSel == 9 ? 5 : (col > 0 ? gridSel - 1 : gridSel);
+			case GLFW.GLFW_KEY_RIGHT -> gridSel = gridSel == 9 ? 9 : (col < 2 ? gridSel + 1 : 9);
+			case GLFW.GLFW_KEY_UP -> {
+				if (gridSel < 9 && row > 0) {
+					gridSel -= 3;
+				}
+			}
+			case GLFW.GLFW_KEY_DOWN -> {
+				if (gridSel < 9 && row < 2) {
+					gridSel += 3;
+				} else {
+					setZone(Zone.SEARCH);
+				}
+			}
+			default -> {
+				if (enter) {
+					if (gridSel == 9) {
+						incrementResult();
+					} else {
+						placeCell(gridSel);
+					}
+					return true;
+				}
+				if (remove) {
+					if (gridSel == 9) {
+						decrementResult();
+					} else {
+						removeCell(gridSel);
+					}
+					return true;
+				}
+				return false;
+			}
+		}
+		return true;
+	}
+}
