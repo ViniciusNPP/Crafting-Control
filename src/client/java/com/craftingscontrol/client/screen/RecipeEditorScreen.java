@@ -197,7 +197,6 @@ public class RecipeEditorScreen extends Screen {
 		if (station.cooking()) {
 			timeBox = new EditBox(this.font, panelX + 34, panelY + 52, 40, 16, Component.translatable("craftings_control.editor.cook_time"));
 			timeBox.setMaxLength(6);
-			timeBox.setFilter(t -> t.matches("[0-9]{0,4}(\\.[0-9]?)?"));
 			timeBox.setValue(timeText);
 			timeBox.setResponder(t -> timeText = t);
 			addRenderableWidget(timeBox);
