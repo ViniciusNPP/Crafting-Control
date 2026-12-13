@@ -173,7 +173,7 @@ public final class Presets {
 		final RegistryOps<JsonElement> ops;
 		final List<RecipeHolder<?>> pristine;
 		final Set<String> userReplaced;
-		final Set<String> off;
+		final Config config;
 		final Set<String> items = new TreeSet<>();
 		final List<Gen> gens = new ArrayList<>();
 		final Set<String> replaced = new HashSet<>();
