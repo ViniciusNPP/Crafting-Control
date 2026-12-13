@@ -284,7 +284,7 @@ public class RecipeListScreen extends Screen {
 					tooltip = ClientState.canSave() ? Component.translatable("craftings_control.button.delete") : ClientState.cannotSaveReason();
 				}
 			} else if (row.entry().preset()) {
-				Ui.eye(g, listX + LIST_W - 23, y + 9, !disabled, actionHover && ClientState.canSave());
+				Ui.eye(g, listX + LIST_W - 25, y + 8, !disabled, actionHover && ClientState.canSave());
 				if (actionHover) {
 					tooltip = ClientState.canSave()
 							? Component.translatable(disabled ? "craftings_control.list.enable" : "craftings_control.list.disable")

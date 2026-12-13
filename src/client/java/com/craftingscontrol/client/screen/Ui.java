@@ -84,24 +84,36 @@ final class Ui {
 		return s.substring(0, cut) + ellipsis;
 	}
 
-	/** Icone de olho (14x9): aberto = receita ligada, fechado (riscado) = desligada. */
+	private static final String[] EYE_OPEN = {
+			"......####......",
+			"....##....##....",
+			"..##........##..",
+			".#....####....#.",
+			"#....######....#",
+			"#....######....#",
+			"#....######....#",
+			".#....####....#.",
+			"..##........##..",
+			"....##....##....",
+			"......####......"};
+	private static final String[] EYE_CLOSED = {
+			"#..............#",
+			".##..........##.",
+			"...##......##...",
+			".....######.....",
+			".#....#..#....#."};
+
+	/** Icone de olho (16x11): aberto = receita ligada (contorno + pupila solida), fechado = desligada. */
 	static void eye(GuiGraphicsExtractor g, int x, int y, boolean open, boolean hover) {
 		int c = hover ? YELLOW : 0xFFD0D0D0;
-		if (open) {
-			g.fill(x + 3, y, x + 11, y + 1, c);
-			g.fill(x + 1, y + 1, x + 13, y + 2, c);
-			g.fill(x, y + 2, x + 14, y + 7, c);
-			g.fill(x + 1, y + 7, x + 13, y + 8, c);
-			g.fill(x + 3, y + 8, x + 11, y + 9, c);
-			g.fill(x + 5, y + 2, x + 9, y + 7, 0xFF202020); // iris
-			g.fill(x + 6, y + 3, x + 8, y + 6, c);
-		} else {
-			g.fill(x, y + 4, x + 14, y + 5, c); // palpebra fechada
-			g.fill(x + 2, y + 5, x + 4, y + 6, c);
-			g.fill(x + 6, y + 5, x + 8, y + 7, c);
-			g.fill(x + 10, y + 5, x + 12, y + 6, c); // cilios
-			g.fill(x + 1, y + 3, x + 3, y + 4, c);
-			g.fill(x + 11, y + 3, x + 13, y + 4, c);
+		String[] rows = open ? EYE_OPEN : EYE_CLOSED;
+		int top = open ? 0 : 3;
+		for (int r = 0; r < rows.length; r++) {
+			for (int col = 0; col < 16; col++) {
+				if (rows[r].charAt(col) == '#') {
+					g.fill(x + col, y + top + r, x + col + 1, y + top + r + 1, c);
+				}
+			}
 		}
 	}
 

@@ -446,15 +446,71 @@ public final class Presets {
 						continue;
 					}
 					result.addProperty("count", to);
-					int before = gens.size();
-					add(rule, origin, json, firstIngredient(json));
-					if (gens.size() > before && gens.get(gens.size() - 1).enabled()) {
+					// Ingrediente com varias opcoes (ex.: escadas que aceitam blocos diferentes): uma receita por opcao,
+					// para cada uma poder ser editada (o editor guarda um item ou tag por quadrado).
+					Map<String, JsonObject> variants = splitAlternatives(origin, json);
+					boolean anyEnabled = false;
+					for (Map.Entry<String, JsonObject> variant : variants.entrySet()) {
+						int before = gens.size();
+						add(rule, variant.getKey(), variant.getValue(), firstIngredient(variant.getValue()));
+						anyEnabled |= gens.size() > before && gens.get(gens.size() - 1).enabled();
+					}
+					if (anyEnabled) {
 						replaced.add(origin);
 					}
 				} catch (RuntimeException e) {
 					CraftingsControl.LOGGER.debug("Override {} falhou", origin, e);
 				}
 			}
+		}
+
+		/**
+		 * Se a receita tem exatamente um ingrediente com alternativas, devolve uma copia por alternativa
+		 * (nome -> JSON); senao, so a propria receita.
+		 */
+		static Map<String, JsonObject> splitAlternatives(String name, JsonObject json) {
+			Map<String, JsonObject> out = new LinkedHashMap<>();
+			JsonArray alternatives = null;
+			int slots = 0;
+			if (json.has("key") && json.get("key").isJsonObject()) {
+				for (Map.Entry<String, JsonElement> e : json.getAsJsonObject("key").entrySet()) {
+					if (e.getValue().isJsonArray()) {
+						alternatives = e.getValue().getAsJsonArray();
+						slots++;
+					}
+				}
+			} else if (json.has("ingredients") && json.get("ingredients").isJsonArray()) {
+				for (JsonElement e : json.getAsJsonArray("ingredients")) {
+					if (e.isJsonArray()) {
+						alternatives = e.getAsJsonArray();
+						slots++;
+					}
+				}
+			}
+			if (slots != 1 || alternatives.size() > 16) {
+				out.put(name, json);
+				return out;
+			}
+			for (JsonElement alt : alternatives) {
+				JsonObject copy = json.deepCopy();
+				if (copy.has("key")) {
+					JsonObject key = copy.getAsJsonObject("key");
+					for (String symbol : new ArrayList<>(key.keySet())) {
+						if (key.get(symbol).isJsonArray()) {
+							key.add(symbol, alt);
+						}
+					}
+				} else {
+					JsonArray ingredients = copy.getAsJsonArray("ingredients");
+					for (int i = 0; i < ingredients.size(); i++) {
+						if (ingredients.get(i).isJsonArray()) {
+							ingredients.set(i, alt);
+						}
+					}
+				}
+				out.put(name + "/" + alt.getAsString(), copy);
+			}
+			return out;
 		}
 
 		static String firstIngredient(JsonObject json) {
