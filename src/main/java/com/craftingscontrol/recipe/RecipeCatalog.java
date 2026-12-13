@@ -98,8 +98,12 @@ public final class RecipeCatalog {
 
 	/** Mesmo resultado, quantidade e receita. Com formato: o desenho vale em qualquer posicao da grade e espelhado. */
 	private static boolean sameCrafting(CustomRecipe a, CustomRecipe b) {
-		if (!a.result().equals(b.result()) || a.count() != b.count() || a.shapeless() != b.shapeless()) {
+		if (!a.result().equals(b.result()) || a.count() != b.count() || a.shapeless() != b.shapeless()
+				|| a.station() != b.station() || a.cookTime() != b.cookTime()) {
 			return false;
+		}
+		if (a.station() != Station.CRAFTING) {
+			return a.cells().equals(b.cells());
 		}
 		if (a.shapeless()) {
 			return sortedIngredients(a).equals(sortedIngredients(b));
@@ -148,10 +152,11 @@ public final class RecipeCatalog {
 		}
 		JsonObject json = encoded.get().getAsJsonObject();
 		String type = json.has("type") ? json.get("type").getAsString() : "";
-		boolean shapeless = type.equals("minecraft:crafting_shapeless");
-		if (!shapeless && !type.equals("minecraft:crafting_shaped")) {
+		Station station = Station.fromType(type);
+		if (station == null) {
 			return null;
 		}
+		boolean shapeless = type.equals("minecraft:crafting_shapeless");
 		if (!json.has("result")) {
 			return null;
 		}
@@ -180,7 +185,26 @@ public final class RecipeCatalog {
 		for (int i = 0; i < CustomRecipe.SIZE; i++) {
 			cells.add("");
 		}
-		if (shapeless) {
+		int time = 0;
+		if (station != Station.CRAFTING) {
+			String[] parts = station == Station.SMITHING ? new String[] {"template", "base", "addition"} : new String[] {"ingredient"};
+			for (int i = 0; i < parts.length; i++) {
+				if (!json.has(parts[i])) {
+					continue;
+				}
+				String cell = cellOf(json.get(parts[i]));
+				if (cell == null) {
+					editable = false;
+					cell = firstOf(json.get(parts[i]));
+				}
+				cells.set(i, cell);
+			}
+			for (String key : new String[] {"cookingtime", "cooking_time"}) {
+				if (json.has(key) && json.get(key).isJsonPrimitive()) {
+					time = json.get(key).getAsInt();
+				}
+			}
+		} else if (shapeless) {
 			JsonArray ing = json.getAsJsonArray("ingredients");
 			if (ing.size() > CustomRecipe.SIZE) {
 				return null;
@@ -223,7 +247,8 @@ public final class RecipeCatalog {
 		boolean preset = RecipeApplier.isPreset(holder);
 		String namespace = holder.id().identifier().getNamespace();
 		String source = preset ? "mod" : "minecraft".equals(namespace) ? "vanilla" : "other";
-		CustomRecipe recipe = new CustomRecipe("", CustomRecipe.makeId(origin.replace(':', '_')), shapeless, cells, result, count);
+		CustomRecipe recipe = new CustomRecipe("", CustomRecipe.makeId(origin.replace(':', '_')), shapeless, cells, result, count,
+				"", "", station, time);
 		JsonObject o = recipe.toJson();
 		o.addProperty("source", source);
 		o.addProperty("editable", editable && recipe.hasIngredient());

@@ -18,7 +18,7 @@ import com.google.gson.JsonObject;
  * ou {@code "#minecraft:planks"} (tag de itens). O resultado e sempre um item.
  */
 public record CustomRecipe(String name, String id, boolean shapeless, List<String> cells, String result, int count,
-		String unlock, String replaces) {
+		String unlock, String replaces, Station station, int time) {
 	public static final int SIZE = 9;
 
 	public CustomRecipe {
@@ -34,6 +34,15 @@ public record CustomRecipe(String name, String id, boolean shapeless, List<Strin
 		unlock = unlock == null ? "" : unlock.trim();
 		replaces = replaces == null ? "" : replaces.trim();
 		id = id == null || id.isBlank() ? makeId(name) : id;
+		station = station == null ? Station.CRAFTING : station;
+		time = station.cooking() ? Math.max(0, time) : 0;
+		shapeless = shapeless && station == Station.CRAFTING;
+	}
+
+	/** Receita da mesa de trabalho com item principal e receita substituida. */
+	public CustomRecipe(String name, String id, boolean shapeless, List<String> cells, String result, int count,
+			String unlock, String replaces) {
+		this(name, id, shapeless, cells, result, count, unlock, replaces, Station.CRAFTING, 0);
 	}
 
 	/** Construtor de conveniencia (sem item principal e sem substituir receita existente). */
@@ -41,10 +50,19 @@ public record CustomRecipe(String name, String id, boolean shapeless, List<Strin
 		this(name, id, shapeless, cells, result, count, "", "");
 	}
 
+	/** Tempo de cozimento efetivo em ticks (o padrao do bloco quando nao foi definido). */
+	public int cookTime() {
+		return time > 0 ? time : station.defaultTime();
+	}
+
 	/** Item (ou tag) que desbloqueia a receita no livro: o escolhido ou, se nao houver, o primeiro ingrediente. */
 	public String unlockKey() {
 		if (!unlock.isEmpty()) {
 			return unlock;
+		}
+		String preferred = cells.get(station.preferredUnlockCell());
+		if (!preferred.isEmpty()) {
+			return preferred;
 		}
 		for (String cell : cells) {
 			if (!cell.isEmpty()) {
@@ -72,12 +90,7 @@ public record CustomRecipe(String name, String id, boolean shapeless, List<Strin
 	}
 
 	public boolean hasIngredient() {
-		for (String cell : cells) {
-			if (!cell.isEmpty()) {
-				return true;
-			}
-		}
-		return false;
+		return station.hasRequiredInput(cells);
 	}
 
 	/** Ingredientes usados, na ordem em que aparecem, com a quantidade de cada um. */
@@ -105,6 +118,8 @@ public record CustomRecipe(String name, String id, boolean shapeless, List<Strin
 		o.addProperty("count", count);
 		o.addProperty("unlock", unlock);
 		o.addProperty("replaces", replaces);
+		o.addProperty("station", station.id());
+		o.addProperty("time", time);
 		return o;
 	}
 
@@ -122,6 +137,8 @@ public record CustomRecipe(String name, String id, boolean shapeless, List<Strin
 		int count = o.has("count") ? o.get("count").getAsInt() : 1;
 		String unlock = o.has("unlock") && !o.get("unlock").isJsonNull() ? o.get("unlock").getAsString() : "";
 		String replaces = o.has("replaces") && !o.get("replaces").isJsonNull() ? o.get("replaces").getAsString() : "";
-		return new CustomRecipe(name, id, shapeless, cells, result, count, unlock, replaces);
+		Station station = Station.fromId(o.has("station") && !o.get("station").isJsonNull() ? o.get("station").getAsString() : null);
+		int time = o.has("time") && !o.get("time").isJsonNull() ? o.get("time").getAsInt() : 0;
+		return new CustomRecipe(name, id, shapeless, cells, result, count, unlock, replaces, station, time);
 	}
 }

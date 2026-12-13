@@ -1,4 +1,4 @@
-# Craftings control (Fabric, Minecraft 26.2) — v1.2.1
+# Craftings control (Fabric, Minecraft 26.2) — v1.3.0
 
 Crie e edite receitas da **mesa de trabalho** dentro do jogo, com uma interface visual, sem datapacks e **sem `/reload`**.
 
@@ -67,3 +67,10 @@ Geradas automaticamente a partir dos itens registrados (vanilla e mods que sigam
 - **Desligar pré-prontas**: na lista, cada pré-pronta tem um olho (aberto = ligada, fechado = desligada); desligada, a linha escurece e a receita original do jogo volta. Fica salvo em `disabled_recipes` no `presets.json`.
 - **Recolorir**: as receitas de cor (concreto, pó, terracota, vidro, painel, vela, banner, harness e tapete branco) usam tags (`#minecraft:concrete` etc.) em vez de listar as 16 cores, então agora são editáveis.
 - **Escadas com várias opções**: a pré-pronta de escadas (4 → 6) cujo ingrediente aceita blocos diferentes vira uma receita por bloco, cada uma editável.
+
+## 1.3.0
+- **Novos blocos**: fornalha, blast furnace, smoker, fogueira (normal e de almas, mesma receita) e smithing table. Cada um tem seu layout no editor; as fornalhas e a fogueira têm um campo de tempo de cozimento (em segundos, padrão do bloco).
+- **Editor**: ao criar uma receita nova, o botão com o ícone do bloco (à direita do painel) escolhe o bloco. Ao editar, vale o bloco da receita.
+- **Recipes list**: botão com o ícone do bloco à esquerda dos filtros (padrão: mesa de trabalho; "All" mostra todos).
+- **Nome automático**: o campo de nome já vem com o nome do item resultado; se já existir (salvas ou do jogo), ganha " (n)" (a segunda é "(2)").
+- Pendente: grindstone (precisa de um tipo de receita próprio) e fletching table (1.4.0).

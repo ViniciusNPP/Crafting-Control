@@ -20,6 +20,7 @@ import net.minecraft.world.item.ItemStack;
 
 import com.craftingscontrol.client.ClientState;
 import com.craftingscontrol.recipe.CustomRecipe;
+import com.craftingscontrol.recipe.Station;
 
 /**
  * Lista das receitas criadas: icone do resultado (com a quantidade), ingredientes (3x item),
@@ -54,6 +55,10 @@ public class RecipeListScreen extends Screen {
 	}
 
 	private static Filter filter = Filter.ALL;
+	/** Bloco mostrado: id de uma {@link Station} ou {@link StationPicker#ALL}. A mesa de trabalho e o padrao. */
+	private static String stationFilter = Station.CRAFTING.id();
+	private @Nullable StationPicker picker;
+	private @Nullable String rowsStation;
 	private final Button[] filterButtons = new Button[4];
 	private List<Row> rows = List.of();
 	private @Nullable List<ClientState.Entry> rowsSource;
@@ -94,10 +99,16 @@ public class RecipeListScreen extends Screen {
 				scroll = 0;
 				sel = -1;
 				updateFilterButtons();
-			}).pos(listX + i * (fw + 2), listY - 46).size(fw, 18).build();
+			}).pos(listX + StationPicker.W + 4 + i * (fw + 2), listY - 46).size(fw, 18).build();
 			addRenderableWidget(filterButtons[i]);
 		}
 		updateFilterButtons();
+
+		picker = new StationPicker(index, listX, listY - 46, true, stationFilter, id -> {
+			stationFilter = id;
+			scroll = 0;
+			sel = -1;
+		});
 
 		searchBox = new EditBox(this.font, listX, listY - 24, LIST_W, 20, Component.translatable("craftings_control.list.search"));
 		searchBox.setMaxLength(48);
@@ -113,7 +124,8 @@ public class RecipeListScreen extends Screen {
 		int bw = 150;
 		int by = this.height - 28;
 		addRenderableWidget(Button.builder(Component.translatable("craftings_control.list.new"),
-				b -> this.minecraft.gui.setScreen(new RecipeEditorScreen(this, null)))
+				b -> this.minecraft.gui.setScreen(new RecipeEditorScreen(this, null, false,
+						stationFilter.equals(StationPicker.ALL) ? Station.CRAFTING : Station.fromId(stationFilter))))
 				.pos(this.width / 2 - bw - 2, by).size(bw, 20).build());
 		addRenderableWidget(Button.builder(CommonComponents.GUI_BACK, b -> onClose())
 				.pos(this.width / 2 + 2, by).size(bw, 20).build());
@@ -139,7 +151,7 @@ public class RecipeListScreen extends Screen {
 	/** Linhas visiveis para o filtro atual. Nomes de receitas de fora do mod = nome do item; repetidos ganham " (n)". */
 	private List<Row> recipes() {
 		List<ClientState.Entry> source = ClientState.all();
-		if (source != rowsSource || rowsFilter != filter || !searchText.equals(rowsQuery)) {
+		if (source != rowsSource || rowsFilter != filter || !searchText.equals(rowsQuery) || !stationFilter.equals(rowsStation)) {
 			Map<String, Integer> seen = new HashMap<>();
 			List<Row> all = new ArrayList<>();
 			for (ClientState.Entry e : source) {
@@ -154,6 +166,9 @@ public class RecipeListScreen extends Screen {
 			List<Row> out = new ArrayList<>();
 			String q = searchText.trim().toLowerCase(java.util.Locale.ROOT);
 			for (Row r : all) {
+				if (!stationFilter.equals(StationPicker.ALL) && !r.recipe().station().id().equals(stationFilter)) {
+					continue;
+				}
 				if (!q.isEmpty() && !r.name().toLowerCase(java.util.Locale.ROOT).contains(q)) {
 					continue;
 				}
@@ -172,6 +187,7 @@ public class RecipeListScreen extends Screen {
 			rowsSource = source;
 			rowsFilter = filter;
 			rowsQuery = searchText;
+			rowsStation = stationFilter;
 		}
 		return rows;
 	}
@@ -196,6 +212,12 @@ public class RecipeListScreen extends Screen {
 
 	@Override
 	public void extractRenderState(GuiGraphicsExtractor g, int mouseX, int mouseY, float delta) {
+		boolean pickerOpen = picker != null && picker.isOpen();
+		int realX = mouseX, realY = mouseY;
+		if (pickerOpen) {
+			mouseX = -10000; // a lista aberta fica por cima: o resto da tela nao reage ao mouse
+			mouseY = -10000;
+		}
 		super.extractRenderState(g, mouseX, mouseY, delta);
 		g.centeredText(this.font, this.title, this.width / 2, 12, 0xFFFFFFFF);
 
@@ -306,8 +328,11 @@ public class RecipeListScreen extends Screen {
 			g.fill(trackX + 1, thumbY, trackX + BAR_W - 1, thumbY + thumbH, draggingScroll ? 0xFFFFFFFF : 0xFFAAAAAA);
 		}
 
-		if (tooltip != null) {
+		if (tooltip != null && !pickerOpen) {
 			g.setTooltipForNextFrame(this.font, tooltip, mouseX, mouseY);
+		}
+		if (picker != null) {
+			picker.render(g, this.font, realX, realY);
 		}
 	}
 
@@ -322,7 +347,7 @@ public class RecipeListScreen extends Screen {
 			// Receita do jogo, de outro mod ou pre-pronta: abre como modelo; ao salvar vira uma receita do mod que a substitui.
 			CustomRecipe r = row.recipe();
 			CustomRecipe template = new CustomRecipe(row.name(), CustomRecipe.makeId(row.name()), r.shapeless(), r.cells(),
-					r.result(), r.count(), "", row.entry().origin());
+					r.result(), r.count(), "", row.entry().origin(), r.station(), r.time());
 			this.minecraft.gui.setScreen(new RecipeEditorScreen(this, template, false));
 		}
 	}
@@ -336,6 +361,9 @@ public class RecipeListScreen extends Screen {
 
 	@Override
 	public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
+		if (picker != null && event.button() == GLFW.GLFW_MOUSE_BUTTON_LEFT && picker.click(event.x(), event.y())) {
+			return true;
+		}
 		if (super.mouseClicked(event, doubleClick)) {
 			return true;
 		}

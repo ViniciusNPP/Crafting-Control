@@ -59,5 +59,12 @@
   "craftings_control.message.restored": "Recipe restored to the original: %s",
   "craftings_control.list.enable": "Enable recipe",
   "craftings_control.list.disable": "Disable recipe",
-  "craftings_control.list.not_editable": "Cannot be edited"
+  "craftings_control.list.not_editable": "Cannot be edited",
+  "craftings_control.station.crafting": "Crafting table",
+  "craftings_control.station.furnace": "Furnace",
+  "craftings_control.station.blast_furnace": "Blast furnace",
+  "craftings_control.station.smoker": "Smoker",
+  "craftings_control.station.campfire": "Campfire / Soul campfire",
+  "craftings_control.station.smithing": "Smithing table",
+  "craftings_control.editor.cook_time": "Cooking time (seconds)"
 }

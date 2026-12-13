@@ -59,5 +59,12 @@
   "craftings_control.message.restored": "Receita restaurada ao original: %s",
   "craftings_control.list.enable": "Ativar receita",
   "craftings_control.list.disable": "Desativar receita",
-  "craftings_control.list.not_editable": "Não é possível editar"
+  "craftings_control.list.not_editable": "Não é possível editar",
+  "craftings_control.station.crafting": "Mesa de trabalho",
+  "craftings_control.station.furnace": "Fornalha",
+  "craftings_control.station.blast_furnace": "Alto-forno",
+  "craftings_control.station.smoker": "Defumador",
+  "craftings_control.station.campfire": "Fogueira / Fogueira de almas",
+  "craftings_control.station.smithing": "Mesa de ferraria",
+  "craftings_control.editor.cook_time": "Tempo de cozimento (segundos)"
 }

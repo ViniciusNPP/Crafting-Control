@@ -20,6 +20,7 @@ import net.minecraft.world.item.ItemStack;
 
 import com.craftingscontrol.client.ClientState;
 import com.craftingscontrol.recipe.CustomRecipe;
+import com.craftingscontrol.recipe.Station;
 
 /**
  * Editor visual de receitas: grade 3x3 -> seta -> resultado, botoes Limpar/Salvar/Voltar,
@@ -34,8 +35,8 @@ public class RecipeEditorScreen extends Screen {
 	private static final int CELL_H = 30;
 	private static final int LIST_ROW_H = 20;
 	private static final int SCROLL_W = 6;
-	private static final int PANEL_W = 188;
-	private static final int PANEL_H = 84;
+	/** Largura da fileira de botoes (igual a do painel da mesa de trabalho). */
+	private static final int BUTTONS_W = 188;
 
 	/** Lembra a ultima visualizacao escolhida (tabela por padrao). */
 	private static boolean tableView = true;
@@ -46,12 +47,15 @@ public class RecipeEditorScreen extends Screen {
 	private final @Nullable CustomRecipe editing;
 	/** {@code true} se {@code editing} ja esta salva no mod (habilita "Delete"); {@code false} para receitas do jogo. */
 	private final boolean stored;
+	private final Station station;
 
 	// Estado da receita
 	private final String[] cells = new String[CustomRecipe.SIZE];
 	private String resultId = "";
 	private int resultCount = 0;
 	private boolean shapeless;
+	/** Tempo de cozimento digitado (em segundos), conservado quando a tela e redesenhada. */
+	private String timeText;
 
 	// Busca
 	private @Nullable ItemIndex index;
@@ -79,6 +83,8 @@ public class RecipeEditorScreen extends Screen {
 	private Button saveButton;
 	private @Nullable Button deleteButton;
 	private Button backButton;
+	private @Nullable EditBox timeBox;
+	private @Nullable StationPicker picker;
 
 	// Layout
 	private int panelX, panelY, buttonsY, searchY, listX, listY, listW, listH;
@@ -104,10 +110,17 @@ public class RecipeEditorScreen extends Screen {
 	}
 
 	public RecipeEditorScreen(@Nullable Screen parent, @Nullable CustomRecipe editing, boolean stored) {
+		this(parent, editing, stored, Station.CRAFTING);
+	}
+
+	/** {@code newStation}: bloco da receita nova (ignorado ao editar: vale o da receita). */
+	public RecipeEditorScreen(@Nullable Screen parent, @Nullable CustomRecipe editing, boolean stored, Station newStation) {
 		super(Component.translatable(editing == null ? "craftings_control.editor.title_new" : "craftings_control.editor.title_edit"));
 		this.parent = parent;
 		this.editing = editing;
 		this.stored = stored;
+		this.station = editing != null ? editing.station() : newStation;
+		this.timeText = formatSeconds(editing != null ? editing.cookTime() : station.defaultTime());
 		if (editing != null) {
 			unlockChoice = editing.unlock();
 		}
@@ -132,13 +145,13 @@ public class RecipeEditorScreen extends Screen {
 		ClientState.refresh();
 
 		listW = COLS * CELL_W + SCROLL_W + 4;
-		int fixed = PANEL_H + 4 + 20 + 4 + 20 + 2 + (editing != null ? MAIN_ROW_H : 0);
+		int fixed = panelH() + 4 + 20 + 4 + 20 + 2 + (editing != null ? MAIN_ROW_H : 0);
 		listH = Math.max(40, Math.min(3 * CELL_H, this.height - 8 - fixed));
 		int top = Math.max(4, (this.height - (fixed + listH)) / 2);
 
-		panelX = (this.width - PANEL_W) / 2;
+		panelX = (this.width - panelW()) / 2;
 		panelY = top;
-		buttonsY = panelY + PANEL_H + 4;
+		buttonsY = panelY + panelH() + 4;
 		searchY = buttonsY + 24 + (editing != null ? MAIN_ROW_H : 0);
 		listX = (this.width - listW) / 2;
 		listY = searchY + 22;
@@ -146,8 +159,8 @@ public class RecipeEditorScreen extends Screen {
 		// Botoes: Limpar, Salvar, [Deletar], Voltar
 		int count = stored ? 4 : 3;
 		int gap = 4;
-		int bw = (PANEL_W - gap * (count - 1)) / count;
-		int bx = panelX;
+		int bw = (BUTTONS_W - gap * (count - 1)) / count;
+		int bx = (this.width - BUTTONS_W) / 2;
 		clearButton = Button.builder(Component.translatable("craftings_control.button.clear"), b -> clearAll())
 				.pos(bx, buttonsY).size(bw, 20).build();
 		bx += bw + gap;
@@ -180,6 +193,21 @@ public class RecipeEditorScreen extends Screen {
 		}
 		addRenderableWidget(backButton);
 
+		timeBox = null;
+		if (station.cooking()) {
+			timeBox = new EditBox(this.font, panelX + 34, panelY + 52, 40, 16, Component.translatable("craftings_control.editor.cook_time"));
+			timeBox.setMaxLength(6);
+			timeBox.setFilter(t -> t.matches("[0-9]{0,4}(\\.[0-9]?)?"));
+			timeBox.setValue(timeText);
+			timeBox.setResponder(t -> timeText = t);
+			addRenderableWidget(timeBox);
+		}
+		picker = null;
+		if (editing == null) {
+			picker = new StationPicker(index, panelX + panelW() + 6, panelY, false, station.id(), id -> this.minecraft.gui.setScreen(
+					new RecipeEditorScreen(parent, null, false, Station.fromId(id))));
+		}
+
 		applyFilter();
 		setZone(zone);
 	}
@@ -199,12 +227,37 @@ public class RecipeEditorScreen extends Screen {
 		}
 	}
 
+	private int panelW() {
+		return switch (station) {
+			case CRAFTING -> 188;
+			case SMITHING -> 168;
+			default -> 124;
+		};
+	}
+
+	private int panelH() {
+		return switch (station) {
+			case CRAFTING -> 84;
+			case SMITHING -> 66;
+			default -> 78;
+		};
+	}
+
+	private int edge() { return station == Station.CRAFTING ? 14 : station == Station.SMITHING ? 12 : 16; }
 	private int toggleX() { return panelX + 74; }
 	private int toggleY() { return panelY + 58; }
-	private int slotX(int i) { return panelX + 14 + (i % 3) * 18; }
-	private int slotY(int i) { return panelY + 17 + (i / 3) * 18; }
-	private int resultX() { return panelX + PANEL_W - 14 - 26; }
-	private int resultY() { return panelY + 31; }
+	private int slotX(int i) {
+		return panelX + switch (station) {
+			case CRAFTING -> 14 + (i % 3) * 18;
+			case SMITHING -> 12 + i * 22;
+			default -> 16;
+		};
+	}
+	private int slotY(int i) { return panelY + (station == Station.CRAFTING ? 17 + (i / 3) * 18 : 22); }
+	private int resultX() { return panelX + panelW() - edge() - 26; }
+	private int resultY() { return panelY + (station == Station.CRAFTING ? 31 : 18); }
+	private int arrowX() { return panelX + (station == Station.CRAFTING ? 97 : station == Station.SMITHING ? 90 : 47); }
+	private int arrowY() { return panelY + (station == Station.CRAFTING ? 37 : 24); }
 	private int tableBtnX() { return listX + listW - 20; }
 	private int listBtnX() { return tableBtnX() - 22; }
 
@@ -229,6 +282,11 @@ public class RecipeEditorScreen extends Screen {
 			}
 		}
 		return false;
+	}
+
+	/** Tem o minimo de ingredientes para a receita existir neste bloco. */
+	private boolean inputsReady() {
+		return station.hasRequiredInput(Arrays.asList(cells));
 	}
 
 	private boolean hasAnything() {
@@ -319,14 +377,14 @@ public class RecipeEditorScreen extends Screen {
 		if (!ClientState.canSave()) {
 			return ClientState.cannotSaveReason();
 		}
-		if (!hasGridItem()) {
+		if (!inputsReady()) {
 			return Component.translatable("craftings_control.reason.need_ingredient");
 		}
 		return Component.translatable("craftings_control.reason.need_result");
 	}
 
 	private boolean canPressSave() {
-		return hasGridItem() && !resultId.isEmpty() && ClientState.canSave();
+		return inputsReady() && !resultId.isEmpty() && ClientState.canSave();
 	}
 
 	// ---------------------------------------------------------------- dialogo de nome
@@ -337,7 +395,7 @@ public class RecipeEditorScreen extends Screen {
 		}
 		nameBox = new EditBox(this.font, 0, 0, 200, 20, Component.translatable("craftings_control.dialog.title"));
 		nameBox.setMaxLength(48);
-		nameBox.setValue(editing != null ? editing.name() : "");
+		nameBox.setValue(editing != null ? editing.name() : autoName());
 		nameBox.setResponder(s -> dialogError = "");
 		nameBox.setFocused(true);
 		dialogError = "";
@@ -369,9 +427,10 @@ public class RecipeEditorScreen extends Screen {
 			dialogError = Component.translatable("craftings_control.dialog.error_exists").getString();
 			return;
 		}
-		String unlock = unlockChoice.isEmpty() ? MainItem.pick(index, List.of(cells)) : unlockChoice;
+		String unlock = shownUnlock();
 		String overrides = editing != null ? editing.replaces() : "";
-		CustomRecipe recipe = new CustomRecipe(name, id, shapeless, List.of(cells), resultId, resultCount, unlock, overrides);
+		CustomRecipe recipe = new CustomRecipe(name, id, shapeless, List.of(cells), resultId, resultCount, unlock, overrides,
+				station, cookTicks());
 		String replaces = editing != null && stored && !editing.id().equals(id) ? editing.id() : "";
 		ClientState.save(recipe, replaces);
 		closeDialog();
@@ -403,11 +462,64 @@ public class RecipeEditorScreen extends Screen {
 		if (!unlockChoice.isEmpty() && Arrays.asList(cells).contains(unlockChoice)) {
 			return unlockChoice;
 		}
+		if (station != Station.CRAFTING) {
+			String preferred = cells[station.preferredUnlockCell()];
+			return preferred.isEmpty() ? MainItem.pick(index, List.of(cells)) : preferred;
+		}
 		return MainItem.pick(index, List.of(cells));
 	}
 
+	private static String formatSeconds(int ticks) {
+		return ticks % 20 == 0 ? String.valueOf(ticks / 20) : String.format(java.util.Locale.ROOT, "%.1f", ticks / 20.0);
+	}
+
+	/** Tempo de cozimento em ticks a partir do campo (o padrao do bloco se estiver vazio ou invalido); 0 se nao cozinha. */
+	private int cookTicks() {
+		if (!station.cooking()) {
+			return 0;
+		}
+		try {
+			int ticks = (int) Math.round(Double.parseDouble(timeText.trim()) * 20);
+			return ticks > 0 ? ticks : station.defaultTime();
+		} catch (NumberFormatException e) {
+			return station.defaultTime();
+		}
+	}
+
+	/**
+	 * Nome sugerido: o do item resultado. Se ja existir uma receita com esse nome (salvas ou do jogo),
+	 * ganha " (n)" com n = quantidade de receitas existentes + 1 (a segunda e "(2)").
+	 */
+	private String autoName() {
+		String base = index.labelFor(resultId);
+		int existing = 0;
+		for (ClientState.Entry e : ClientState.all()) {
+			String name = e.source().equals("mod") && !e.preset() ? stripNumber(e.recipe().name()) : index.labelFor(e.recipe().result());
+			if (name.equalsIgnoreCase(base)) {
+				existing++;
+			}
+		}
+		if (ClientState.all().isEmpty()) {
+			existing = (int) ClientState.recipes().stream().filter(r -> stripNumber(r.name()).equalsIgnoreCase(base)).count();
+		}
+		String name = existing == 0 ? base : base + " (" + (existing + 1) + ")";
+		for (int n = existing + 2; nameTaken(name); n++) {
+			name = base + " (" + n + ")";
+		}
+		return name;
+	}
+
+	private boolean nameTaken(String name) {
+		String id = CustomRecipe.makeId(name);
+		return ClientState.recipes().stream().anyMatch(r -> r.id().equals(id));
+	}
+
+	private static String stripNumber(String name) {
+		return name.replaceFirst("\\s*\\(\\d+\\)$", "");
+	}
+
 	// ---- item principal na edicao: quadrado + botao "voltar"
-	private int mainSqX() { return panelX + (PANEL_W - 22) / 2 - 12; }
+	private int mainSqX() { return (this.width - 22) / 2 - 12; }
 	private int mainSqY() { return buttonsY + 24; }
 	private int mainBackX() { return mainSqX() + 26; }
 
@@ -454,13 +566,16 @@ public class RecipeEditorScreen extends Screen {
 
 	/** Escurece tudo menos a grade 3x3 (borda amarela) enquanto se escolhe o item principal. */
 	private void drawPickOverlay(GuiGraphicsExtractor g, int mouseX, int mouseY) {
-		int gx = slotX(0), gy = slotY(0), gw = 54;
+		int[] active = station.slots();
+		int gx = slotX(active[0]), gy = slotY(active[0]);
+		int gx2 = slotX(active[active.length - 1]) + 18, gy2 = slotY(active[active.length - 1]) + 18;
+		int gw = gx2 - gx, gh = gy2 - gy;
 		int dark = 0xB0000000;
 		g.fill(0, 0, this.width, gy, dark);
-		g.fill(0, gy + gw, this.width, this.height, dark);
-		g.fill(0, gy, gx, gy + gw, dark);
-		g.fill(gx + gw, gy, this.width, gy + gw, dark);
-		Ui.outline(g, gx - 2, gy - 2, gw + 4, gw + 4, 2, Ui.YELLOW);
+		g.fill(0, gy + gh, this.width, this.height, dark);
+		g.fill(0, gy, gx, gy + gh, dark);
+		g.fill(gx + gw, gy, this.width, gy + gh, dark);
+		Ui.outline(g, gx - 2, gy - 2, gw + 4, gh + 4, 2, Ui.YELLOW);
 		int slot = gridSlotAt(mouseX, mouseY);
 		if (slot >= 0 && !cells[slot].isEmpty()) {
 			g.fill(slotX(slot), slotY(slot), slotX(slot) + 18, slotY(slot) + 18, 0x80FFFFFF);
@@ -526,7 +641,7 @@ public class RecipeEditorScreen extends Screen {
 
 		super.extractRenderState(g, mouseX, mouseY, delta);
 
-		boolean locked = dialogOpen || pickingMain;
+		boolean locked = dialogOpen || pickingMain || (picker != null && picker.isOpen());
 		int mx = locked ? -10000 : mouseX;
 		int my = locked ? -10000 : mouseY;
 
@@ -538,6 +653,9 @@ public class RecipeEditorScreen extends Screen {
 		}
 		if (pickingMain) {
 			drawPickOverlay(g, mouseX, mouseY);
+		}
+		if (picker != null && !dialogOpen && !pickingMain) {
+			picker.render(g, this.font, mouseX, mouseY);
 		}
 
 		if (!locked && held != null) {
@@ -579,14 +697,14 @@ public class RecipeEditorScreen extends Screen {
 	}
 
 	private void drawCraftingPanel(GuiGraphicsExtractor g, int mx, int my) {
-		Ui.panel(g, panelX, panelY, PANEL_W, PANEL_H);
+		Ui.panel(g, panelX, panelY, panelW(), panelH());
 		g.text(this.font, this.title.getString(), panelX + 8, panelY + 6, Ui.TEXT_DARK, false);
 		if (!status.isEmpty() && Util.getMillis() < statusUntil) {
 			int w = this.font.width(status);
-			g.text(this.font, status, panelX + PANEL_W - 8 - w, panelY + 6, 0xFFAA0000, false);
+			g.text(this.font, status, panelX + panelW() - 8 - w, panelY + 6, 0xFFAA0000, false);
 		}
 
-		for (int i = 0; i < CustomRecipe.SIZE; i++) {
+		for (int i : station.slots()) {
 			int sx = slotX(i);
 			int sy = slotY(i);
 			Ui.slot(g, sx, sy, 18);
@@ -608,7 +726,7 @@ public class RecipeEditorScreen extends Screen {
 			}
 		}
 
-		Ui.arrow(g, panelX + 97, panelY + 37);
+		Ui.arrow(g, arrowX(), arrowY());
 
 		int rx = resultX();
 		int ry = resultY();
@@ -628,6 +746,15 @@ public class RecipeEditorScreen extends Screen {
 			Ui.outline(g, rx - 1, ry - 1, 28, 28, 1, Ui.YELLOW);
 		}
 
+		if (timeBox != null) {
+			g.text(this.font, "s", panelX + 77, panelY + 56, Ui.TEXT_DARK, false);
+			if (Ui.in(mx, my, timeBox.getX(), timeBox.getY(), timeBox.getWidth(), timeBox.getHeight())) {
+				g.setTooltipForNextFrame(this.font, Component.translatable("craftings_control.editor.cook_time"), mx, my);
+			}
+		}
+		if (station != Station.CRAFTING) {
+			return;
+		}
 		boolean toggleHover = Ui.in(mx, my, toggleX(), toggleY(), 68, 16);
 		Ui.miniButton(g, this.font, toggleX(), toggleY(), 68, 16,
 				Component.translatable(shapeless ? "craftings_control.shapeless" : "craftings_control.shaped"), toggleHover, true);
@@ -839,7 +966,7 @@ public class RecipeEditorScreen extends Screen {
 	}
 
 	private int gridSlotAt(double mx, double my) {
-		for (int i = 0; i < CustomRecipe.SIZE; i++) {
+		for (int i : station.slots()) {
 			if (Ui.in(mx, my, slotX(i), slotY(i), 18, 18)) {
 				return i;
 			}
@@ -892,6 +1019,9 @@ public class RecipeEditorScreen extends Screen {
 		double my = event.y();
 		int button = event.button();
 
+		if (picker != null && picker.click(mx, my)) {
+			return true;
+		}
 		if (editing != null && mainRowClick(event)) {
 			return true;
 		}
@@ -901,11 +1031,14 @@ public class RecipeEditorScreen extends Screen {
 			}
 			return true;
 		}
+		if (timeBox != null && timeBox.isFocused()) {
+			setFocused(null); // clicar fora do campo de tempo tira o foco dele
+		}
 
 		boolean left = button == GLFW.GLFW_MOUSE_BUTTON_LEFT;
 		boolean right = button == GLFW.GLFW_MOUSE_BUTTON_RIGHT;
 
-		if (left && Ui.in(mx, my, toggleX(), toggleY(), 68, 16)) {
+		if (left && station == Station.CRAFTING && Ui.in(mx, my, toggleX(), toggleY(), 68, 16)) {
 			shapeless = !shapeless;
 			return true;
 		}
@@ -1071,6 +1204,9 @@ public class RecipeEditorScreen extends Screen {
 		if (pickingMain) {
 			return true;
 		}
+		if (timeBox != null && timeBox.isFocused()) {
+			return timeBox.charTyped(event);
+		}
 		if (zone != Zone.SEARCH) {
 			// digitar em qualquer lugar leva para o campo de busca
 			setZone(Zone.SEARCH);
@@ -1100,6 +1236,14 @@ public class RecipeEditorScreen extends Screen {
 				nameBox.keyPressed(event);
 			}
 			return true;
+		}
+
+		if (timeBox != null && timeBox.isFocused()) {
+			if (key == GLFW.GLFW_KEY_ESCAPE || key == GLFW.GLFW_KEY_ENTER || key == GLFW.GLFW_KEY_KP_ENTER || key == GLFW.GLFW_KEY_TAB) {
+				setZone(Zone.GRID);
+				return true;
+			}
+			return timeBox.keyPressed(event);
 		}
 
 		if (key == GLFW.GLFW_KEY_TAB) {
@@ -1194,6 +1338,42 @@ public class RecipeEditorScreen extends Screen {
 	}
 
 	private boolean gridKey(int key, boolean enter, boolean remove) {
+		if (station != Station.CRAFTING) {
+			// poucos quadrados em fila: esquerda/direita andam entre eles e o resultado (9)
+			int[] order = Arrays.copyOf(station.slots(), station.slots().length + 1);
+			order[order.length - 1] = 9;
+			int pos = 0;
+			for (int i = 0; i < order.length; i++) {
+				if (order[i] == gridSel) {
+					pos = i;
+				}
+			}
+			switch (key) {
+				case GLFW.GLFW_KEY_LEFT, GLFW.GLFW_KEY_UP -> gridSel = order[Math.max(0, pos - 1)];
+				case GLFW.GLFW_KEY_RIGHT -> gridSel = order[Math.min(order.length - 1, pos + 1)];
+				case GLFW.GLFW_KEY_DOWN -> setZone(Zone.SEARCH);
+				default -> {
+					if (enter) {
+						if (gridSel == 9) {
+							incrementResult();
+						} else {
+							placeCell(gridSel);
+						}
+						return true;
+					}
+					if (remove) {
+						if (gridSel == 9) {
+							decrementResult();
+						} else {
+							removeCell(gridSel);
+						}
+						return true;
+					}
+					return false;
+				}
+			}
+			return true;
+		}
 		int row = gridSel / 3;
 		int col = gridSel % 3;
 		switch (key) {

@@ -47,7 +47,7 @@ public final class RecipeBuilder {
 
 	public static Built build(HolderLookup.Provider registries, CustomRecipe r) {
 		if (!r.hasIngredient()) {
-			return new Built(null, "a grade esta vazia");
+			return new Built(null, "faltam ingredientes");
 		}
 		Identifier resultId = Identifier.tryParse(r.result());
 		Optional<Item> resultItem = resultId == null ? Optional.empty() : BuiltInRegistries.ITEM.getOptional(resultId);
@@ -66,49 +66,29 @@ public final class RecipeBuilder {
 		JsonObject result = new JsonObject();
 		result.addProperty("id", r.result());
 		result.addProperty("count", r.count());
+		json.add("result", result);
 
-		if (r.shapeless()) {
-			json.addProperty("type", "minecraft:crafting_shapeless");
-			JsonArray ingredients = new JsonArray();
-			for (String cell : r.cells()) {
-				if (!cell.isEmpty()) {
-					ingredients.add(cell);
-				}
-			}
-			json.add("ingredients", ingredients);
-		} else {
-			json.addProperty("type", "minecraft:crafting_shaped");
-			int minRow = 3, maxRow = -1, minCol = 3, maxCol = -1;
-			for (int i = 0; i < CustomRecipe.SIZE; i++) {
-				if (!r.cells().get(i).isEmpty()) {
-					int row = i / 3, col = i % 3;
-					minRow = Math.min(minRow, row);
-					maxRow = Math.max(maxRow, row);
-					minCol = Math.min(minCol, col);
-					maxCol = Math.max(maxCol, col);
-				}
-			}
-			Map<String, Character> keys = new LinkedHashMap<>();
-			JsonArray pattern = new JsonArray();
-			for (int row = minRow; row <= maxRow; row++) {
-				StringBuilder line = new StringBuilder();
-				for (int col = minCol; col <= maxCol; col++) {
-					String cell = r.cells().get(row * 3 + col);
-					if (cell.isEmpty()) {
-						line.append(' ');
-					} else {
-						final char next = (char) ('A' + keys.size());
-						line.append(keys.computeIfAbsent(cell, k -> next));
+		switch (r.station()) {
+			case CRAFTING -> craftingJson(json, r);
+			case SMITHING -> {
+				json.remove("category");
+				json.addProperty("type", r.station().jsonType());
+				String[] parts = {"template", "base", "addition"};
+				for (int i = 0; i < parts.length; i++) {
+					if (!r.cells().get(i).isEmpty()) {
+						json.addProperty(parts[i], r.cells().get(i));
 					}
 				}
-				pattern.add(line.toString());
 			}
-			JsonObject keyJson = new JsonObject();
-			keys.forEach((ingredient, symbol) -> keyJson.addProperty(String.valueOf(symbol), ingredient));
-			json.add("pattern", pattern);
-			json.add("key", keyJson);
+			default -> {
+				json.addProperty("type", r.station().jsonType());
+				json.addProperty("ingredient", r.cells().get(0));
+				json.addProperty("experience", 0.1);
+				// as duas grafias, por seguranca: o codec ignora a que nao conhece
+				json.addProperty("cookingtime", r.cookTime());
+				json.addProperty("cooking_time", r.cookTime());
+			}
 		}
-		json.add("result", result);
 
 		RegistryOps<JsonElement> ops = registries.createSerializationContext(JsonOps.INSTANCE);
 		DataResult<Recipe<?>> parsed = Recipe.CODEC.parse(ops, json);
@@ -118,6 +98,50 @@ public final class RecipeBuilder {
 			return new Built(null, message);
 		}
 		return new Built(new RecipeHolder<>(key(r), recipe.get()), null);
+	}
+
+	private static void craftingJson(JsonObject json, CustomRecipe r) {
+		if (r.shapeless()) {
+			json.addProperty("type", "minecraft:crafting_shapeless");
+			JsonArray ingredients = new JsonArray();
+			for (String cell : r.cells()) {
+				if (!cell.isEmpty()) {
+					ingredients.add(cell);
+				}
+			}
+			json.add("ingredients", ingredients);
+			return;
+		}
+		json.addProperty("type", "minecraft:crafting_shaped");
+		int minRow = 3, maxRow = -1, minCol = 3, maxCol = -1;
+		for (int i = 0; i < CustomRecipe.SIZE; i++) {
+			if (!r.cells().get(i).isEmpty()) {
+				int row = i / 3, col = i % 3;
+				minRow = Math.min(minRow, row);
+				maxRow = Math.max(maxRow, row);
+				minCol = Math.min(minCol, col);
+				maxCol = Math.max(maxCol, col);
+			}
+		}
+		Map<String, Character> keys = new LinkedHashMap<>();
+		JsonArray pattern = new JsonArray();
+		for (int row = minRow; row <= maxRow; row++) {
+			StringBuilder line = new StringBuilder();
+			for (int col = minCol; col <= maxCol; col++) {
+				String cell = r.cells().get(row * 3 + col);
+				if (cell.isEmpty()) {
+					line.append(' ');
+				} else {
+					final char next = (char) ('A' + keys.size());
+					line.append(keys.computeIfAbsent(cell, k -> next));
+				}
+			}
+			pattern.add(line.toString());
+		}
+		JsonObject keyJson = new JsonObject();
+		keys.forEach((ingredient, symbol) -> keyJson.addProperty(String.valueOf(symbol), ingredient));
+		json.add("pattern", pattern);
+		json.add("key", keyJson);
 	}
 
 	private static @Nullable String checkIngredient(HolderLookup.Provider registries, String cell) {
