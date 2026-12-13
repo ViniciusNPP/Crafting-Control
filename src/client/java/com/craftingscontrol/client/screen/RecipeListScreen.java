@@ -273,14 +273,26 @@ public class RecipeListScreen extends Screen {
 			// nome + lixeira
 			String name = Ui.fit(this.font, row.name(), nameW);
 			g.text(this.font, name, listX + LIST_W - 28 - nameW, y + 10, Ui.WHITE, false);
+			boolean disabled = row.entry().disabled();
+			if (disabled) {
+				g.fill(listX + 1, y, listX + LIST_W - 1, y + ROW_H, 0xA0000000); // escurece: receita desligada
+			}
+			boolean actionHover = i == hoverRow && overTrash(mouseX, mouseY, i);
 			if (row.isStored()) {
-				boolean trashHover = i == hoverRow && overTrash(mouseX, mouseY, i);
-				Ui.trash(g, listX + LIST_W - 22, y + 7, trashHover && ClientState.canSave());
-				if (trashHover) {
+				Ui.trash(g, listX + LIST_W - 22, y + 7, actionHover && ClientState.canSave());
+				if (actionHover) {
 					tooltip = ClientState.canSave() ? Component.translatable("craftings_control.button.delete") : ClientState.cannotSaveReason();
 				}
-			} else if (i == hoverRow && !row.entry().editable()) {
-				tooltip = Component.translatable("craftings_control.list.not_editable");
+			} else if (row.entry().preset()) {
+				Ui.eye(g, listX + LIST_W - 23, y + 9, !disabled, actionHover && ClientState.canSave());
+				if (actionHover) {
+					tooltip = ClientState.canSave()
+							? Component.translatable(disabled ? "craftings_control.list.enable" : "craftings_control.list.disable")
+							: ClientState.cannotSaveReason();
+				}
+			}
+			if (tooltip == null && i == hoverRow && !row.entry().editable()) {
+				tooltip = Component.translatable("craftings_control.list.not_editable." + row.entry().reason());
 			}
 		}
 		g.disableScissor();
@@ -336,8 +348,13 @@ public class RecipeListScreen extends Screen {
 		int row = rowAt(event.x(), event.y());
 		if (row >= 0 && event.button() == GLFW.GLFW_MOUSE_BUTTON_LEFT) {
 			sel = row;
-			if (recipes().get(row).isStored() && overTrash(event.x(), event.y(), row)) {
+			Row clicked = recipes().get(row);
+			if (clicked.isStored() && overTrash(event.x(), event.y(), row)) {
 				delete(row);
+			} else if (clicked.entry().preset() && overTrash(event.x(), event.y(), row)) {
+				if (ClientState.canSave()) {
+					ClientState.setPresetEnabled(clicked.entry().origin(), clicked.entry().disabled());
+				}
 			} else {
 				open(row);
 			}

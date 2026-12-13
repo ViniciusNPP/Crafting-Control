@@ -31,6 +31,8 @@ public final class RecipeApplier {
 	private static volatile List<Active> active = List.of();
 	/** Todas as pre-prontas geradas, inclusive as que o jogador substituiu (servem para comparar ao restaurar). */
 	private static volatile List<RecipeHolder<?>> presets = List.of();
+	/** Pre-prontas que o jogador desligou (ficam listadas, mas fora do jogo). */
+	private static volatile Set<String> disabledPresets = Set.of();
 	/** Ids de receitas (do jogo ou pre-prontas) que estao escondidas por uma receita do mod. */
 	private static volatile Set<String> replacedIds = Set.of();
 
@@ -47,6 +49,10 @@ public final class RecipeApplier {
 
 	public static List<RecipeHolder<?>> presets() {
 		return presets;
+	}
+
+	public static Set<String> disabledPresets() {
+		return disabledPresets;
 	}
 
 	public static Set<String> replacedIds() {
@@ -114,15 +120,20 @@ public final class RecipeApplier {
 		// Receitas pre-prontas (geradas a partir dos itens registrados). As que o jogador substituiu nao entram.
 		Presets.Result generated = Presets.generate(registries, pristine, new HashSet<>(replaced));
 		List<RecipeHolder<?>> allPresets = new ArrayList<>();
+		Set<String> disabled = new HashSet<>();
 		for (Presets.Gen gen : generated.recipes()) {
 			allPresets.add(gen.holder());
-			if (!replaced.contains(gen.holder().id().identifier().toString())) {
+			String id = gen.holder().id().identifier().toString();
+			if (!gen.enabled()) {
+				disabled.add(id);
+			} else if (!replaced.contains(id)) {
 				mine.add(gen.holder());
 				newActive.add(new Active(gen.holder(), gen.unlock()));
 			}
 		}
 		replaced.addAll(generated.replaced());
 		presets = List.copyOf(allPresets);
+		disabledPresets = Set.copyOf(disabled);
 		active = List.copyOf(newActive);
 		replacedIds = Set.copyOf(replaced);
 

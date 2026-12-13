@@ -28,7 +28,8 @@ public final class ClientState {
 	private static boolean canEdit = true;
 
 	/** Uma linha da lista completa. {@code source}: "vanilla", "mod" ou "other"; {@code preset}: pre-pronta do mod. */
-	public record Entry(CustomRecipe recipe, String source, boolean editable, String origin, boolean preset) {
+	public record Entry(CustomRecipe recipe, String source, boolean editable, String origin, boolean preset,
+			boolean disabled, String reason) {
 	}
 
 	private static List<Entry> all = List.of();
@@ -46,7 +47,7 @@ public final class ClientState {
 		if (!inWorld()) {
 			List<Entry> list = new ArrayList<>();
 			for (CustomRecipe r : RecipeStore.load()) {
-				list.add(new Entry(r, "mod", true, r.replaces(), false));
+				list.add(new Entry(r, "mod", true, r.replaces(), false, false, ""));
 			}
 			all = list;
 		} else if (serverHasMod()) {
@@ -67,7 +68,9 @@ public final class ClientState {
 						o.has("source") ? o.get("source").getAsString() : "mod",
 						!o.has("editable") || o.get("editable").getAsBoolean(),
 						o.has("origin") ? o.get("origin").getAsString() : "",
-						o.has("preset") && o.get("preset").getAsBoolean()));
+						o.has("preset") && o.get("preset").getAsBoolean(),
+						o.has("disabled") && o.get("disabled").getAsBoolean(),
+						o.has("reason") ? o.get("reason").getAsString() : ""));
 			}
 		} catch (RuntimeException ex) {
 			// pagina invalida: ignora
@@ -135,6 +138,13 @@ public final class ClientState {
 		} else {
 			RecipeStore.upsert(recipe, replacesId);
 			refresh();
+		}
+	}
+
+	/** Liga/desliga uma receita pre-pronta (so em mundo; fora dele nao ha pre-prontas na lista). */
+	public static void setPresetEnabled(String recipeId, boolean enabled) {
+		if (inWorld()) {
+			ClientPlayNetworking.send(new Payloads.SetPresetEnabled(recipeId, enabled));
 		}
 	}
 

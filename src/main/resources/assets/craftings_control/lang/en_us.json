@@ -52,10 +52,13 @@
   "craftings_control.list.filter.vanilla": "Vanilla",
   "craftings_control.list.filter.mod": "Mod",
   "craftings_control.list.filter.others": "Others",
-  "craftings_control.list.not_editable": "This recipe cannot be edited",
   "craftings_control.list.search": "Search recipes",
   "craftings_control.list.search.hint": "Search by recipe name...",
   "craftings_control.editor.main_item": "Main item: %s",
   "craftings_control.editor.main_back": "Previous main item",
-  "craftings_control.message.restored": "Recipe restored to the original: %s"
+  "craftings_control.message.restored": "Recipe restored to the original: %s",
+  "craftings_control.list.enable": "Enable recipe",
+  "craftings_control.list.disable": "Disable recipe",
+  "craftings_control.list.not_editable.alternatives": "Cannot be edited: an ingredient accepts several different items",
+  "craftings_control.list.not_editable.components": "Cannot be edited: the result has special data (components)"
 }

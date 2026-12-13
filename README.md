@@ -63,3 +63,6 @@ Geradas automaticamente a partir dos itens registrados (vanilla e mods que sigam
 - **Pausa**: Hub, editor e lista pausam o jogo (mundo singleplayer, não aberto para LAN) enquanto estão abertos.
 - **Restaurar o original**: salvar uma receita que substitui outra (do jogo, de outro mod ou pré-pronta) com o mesmo crafting da original apaga a receita do mod, e ela volta à categoria de origem. O desenho com formato vale em qualquer posição da grade (e espelhado).
 - Limpeza: código e imports sem uso removidos.
+- **Stripped**: as regras `strip_log` e `strip_wood` agora vêm ligadas (o `presets.json` antigo é atualizado sozinho, versão 2). O machado volta da bancada, do inventário e do crafter com 1 de dano, respeitando Unbreaking, e não gasta no criativo.
+- **Desligar pré-prontas**: na lista, cada pré-pronta tem um olho (aberto = ligada, fechado = desligada); desligada, a linha escurece e a receita original do jogo volta. Fica salvo em `disabled_recipes` no `presets.json`.
+- **Receitas não editáveis**: o tooltip da linha vermelha agora diz o motivo (ingrediente com várias opções ou resultado com componentes).

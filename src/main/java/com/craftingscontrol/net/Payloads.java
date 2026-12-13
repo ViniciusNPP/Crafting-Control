@@ -77,6 +77,20 @@ public final class Payloads {
 		}
 	}
 
+	/** Cliente -> servidor: liga ou desliga uma receita pre-pronta (id completo da receita). */
+	public record SetPresetEnabled(String id, boolean enabled) implements CustomPacketPayload {
+		public static final Type<SetPresetEnabled> TYPE = new Type<>(CraftingsControl.id("set_preset_enabled"));
+		public static final StreamCodec<RegistryFriendlyByteBuf, SetPresetEnabled> CODEC = StreamCodec.composite(
+				ByteBufCodecs.STRING_UTF8, SetPresetEnabled::id,
+				ByteBufCodecs.BOOL, SetPresetEnabled::enabled,
+				SetPresetEnabled::new);
+
+		@Override
+		public Type<? extends CustomPacketPayload> type() {
+			return TYPE;
+		}
+	}
+
 	/** Cliente -> servidor: pede todas as receitas (vanilla, outros mods e deste mod). */
 	public record RequestAll() implements CustomPacketPayload {
 		public static final Type<RequestAll> TYPE = new Type<>(CraftingsControl.id("request_all"));
@@ -112,5 +126,6 @@ public final class Payloads {
 		PayloadTypeRegistry.serverboundPlay().register(RequestList.TYPE, RequestList.CODEC);
 		PayloadTypeRegistry.serverboundPlay().register(Save.TYPE, Save.CODEC);
 		PayloadTypeRegistry.serverboundPlay().register(Delete.TYPE, Delete.CODEC);
+		PayloadTypeRegistry.serverboundPlay().register(SetPresetEnabled.TYPE, SetPresetEnabled.CODEC);
 	}
 }

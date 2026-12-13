@@ -43,14 +43,16 @@ import com.craftingscontrol.CraftingsControl;
  * <p>Cada regra pode ser desligada em {@code config/craftings_control/presets.json}.
  */
 public final class Presets {
-	public record Gen(RecipeHolder<?> holder, String unlock) {
+	/** {@code enabled=false}: o jogador desligou esta receita (continua listada, mas nao vale no jogo). */
+	public record Gen(RecipeHolder<?> holder, String unlock, boolean enabled) {
 	}
 
 	public record Result(List<Gen> recipes, Set<String> replaced) {
 	}
 
-	/** Regras desligadas por padrao: o machado seria consumido na bancada (receitas nao devolvem ferramenta). */
-	private static final Set<String> DEFAULT_OFF = Set.of("strip_log", "strip_wood");
+	/** Versao do presets.json. A 2 liga as receitas de stripped (o machado agora so perde durabilidade). */
+	private static final int CONFIG_VERSION = 2;
+	private static final Set<String> STRIP_RULES = Set.of("strip_log", "strip_wood");
 
 	private static final String[] COLORS = {"white", "orange", "magenta", "light_blue", "yellow", "lime", "pink", "gray",
 			"light_gray", "cyan", "purple", "blue", "brown", "green", "red", "black"};
@@ -69,49 +71,8 @@ public final class Presets {
 		return FabricLoader.getInstance().getConfigDir().resolve("craftings_control").resolve("presets.json");
 	}
 
-	private static Set<String> loadDisabled() {
-		Path file = configFile();
-		Set<String> off = new HashSet<>();
-		if (Files.isRegularFile(file)) {
-			try (Reader reader = Files.newBufferedReader(file, StandardCharsets.UTF_8)) {
-				JsonElement root = JsonParser.parseReader(reader);
-				if (root.isJsonObject()) {
-					JsonObject o = root.getAsJsonObject();
-					if (o.has("enabled") && !o.get("enabled").getAsBoolean()) {
-						off.add("*");
-					}
-					if (o.has("disabled")) {
-						for (JsonElement e : o.getAsJsonArray("disabled")) {
-							off.add(e.getAsString());
-						}
-					}
-				}
-			} catch (IOException | RuntimeException e) {
-				CraftingsControl.LOGGER.warn("Nao foi possivel ler {}", file, e);
-			}
-			return off;
-		}
-		off.addAll(DEFAULT_OFF);
-		try {
-			Files.createDirectories(file.getParent());
-			JsonObject o = new JsonObject();
-			o.addProperty("_info", "enabled=false desliga todas as receitas pre-prontas. Coloque o nome de uma regra em 'disabled' para desliga-la.");
-			o.addProperty("enabled", true);
-			JsonArray arr = new JsonArray();
-			DEFAULT_OFF.stream().sorted().forEach(arr::add);
-			o.add("disabled", arr);
-			JsonArray rules = new JsonArray();
-			for (String r : RULES) {
-				rules.add(r);
-			}
-			o.add("_rules", rules);
-			try (Writer w = Files.newBufferedWriter(file, StandardCharsets.UTF_8)) {
-				GSON.toJson(o, w);
-			}
-		} catch (IOException e) {
-			CraftingsControl.LOGGER.warn("Nao foi possivel criar {}", file, e);
-		}
-		return off;
+	/** Regras desligadas ({@code "*"} = todas) e ids de receitas pre-prontas desligadas uma a uma. */
+	private record Config(Set<String> rules, Set<String> recipes) {
 	}
 
 	private static final List<String> RULES = List.of("recolor", "slab_to_block", "stairs_6", "stair_to_block",
@@ -120,11 +81,82 @@ public final class Presets {
 			"packed_ice", "sticks_planks", "door_planks", "button_planks", "buttons_4", "trapdoor_planks",
 			"sign_planks", "hanging_sign");
 
+	private static synchronized Config loadConfig() {
+		Path file = configFile();
+		Set<String> rules = new HashSet<>();
+		Set<String> recipes = new HashSet<>();
+		boolean stale = true; // arquivo novo ou de versao antiga: regrava
+		if (Files.isRegularFile(file)) {
+			try (Reader reader = Files.newBufferedReader(file, StandardCharsets.UTF_8)) {
+				if (JsonParser.parseReader(reader) instanceof JsonObject o) {
+					if (o.has("enabled") && !o.get("enabled").getAsBoolean()) {
+						rules.add("*");
+					}
+					readStrings(o, "disabled", rules);
+					readStrings(o, "disabled_recipes", recipes);
+					stale = (o.has("version") ? o.get("version").getAsInt() : 1) < CONFIG_VERSION;
+					if (stale) {
+						rules.removeAll(STRIP_RULES);
+					}
+				}
+			} catch (IOException | RuntimeException e) {
+				CraftingsControl.LOGGER.warn("Nao foi possivel ler {}", file, e);
+				return new Config(rules, recipes);
+			}
+		}
+		Config config = new Config(rules, recipes);
+		if (stale) {
+			writeConfig(config);
+		}
+		return config;
+	}
+
+	private static void readStrings(JsonObject o, String key, Set<String> into) {
+		if (o.has(key) && o.get(key).isJsonArray()) {
+			o.getAsJsonArray(key).forEach(e -> into.add(e.getAsString()));
+		}
+	}
+
+	private static void writeConfig(Config config) {
+		Path file = configFile();
+		try {
+			Files.createDirectories(file.getParent());
+			JsonObject o = new JsonObject();
+			o.addProperty("_info", "enabled=false desliga todas as receitas pre-prontas. Coloque o nome de uma regra em 'disabled' para desliga-la; 'disabled_recipes' guarda as receitas desligadas na lista do jogo.");
+			o.addProperty("version", CONFIG_VERSION);
+			o.addProperty("enabled", !config.rules().contains("*"));
+			o.add("disabled", sortedArray(config.rules().stream().filter(r -> !r.equals("*"))));
+			o.add("disabled_recipes", sortedArray(config.recipes().stream()));
+			JsonArray rules = new JsonArray();
+			RULES.forEach(rules::add);
+			o.add("_rules", rules);
+			try (Writer w = Files.newBufferedWriter(file, StandardCharsets.UTF_8)) {
+				GSON.toJson(o, w);
+			}
+		} catch (IOException e) {
+			CraftingsControl.LOGGER.warn("Nao foi possivel salvar {}", file, e);
+		}
+	}
+
+	private static JsonArray sortedArray(java.util.stream.Stream<String> values) {
+		JsonArray arr = new JsonArray();
+		values.sorted().forEach(arr::add);
+		return arr;
+	}
+
+	/** Liga ou desliga uma receita pre-pronta pelo id completo ({@code craftings_control:preset/...}). */
+	public static synchronized void setRecipeEnabled(String recipeId, boolean enabled) {
+		Config config = loadConfig();
+		if (enabled ? config.recipes().remove(recipeId) : config.recipes().add(recipeId)) {
+			writeConfig(config);
+		}
+	}
+
 	// ------------------------------------------------------------------ geracao
 
 	public static Result generate(RegistryAccess registries, List<RecipeHolder<?>> pristine, Set<String> userReplaced) {
-		Ctx c = new Ctx(registries, pristine, userReplaced, loadDisabled());
-		if (c.off.contains("*")) {
+		Ctx c = new Ctx(registries, pristine, userReplaced, loadConfig());
+		if (c.config.rules().contains("*")) {
 			return new Result(List.of(), Set.of());
 		}
 		try {
@@ -147,12 +179,12 @@ public final class Presets {
 		final Set<String> replaced = new HashSet<>();
 		final Set<String> usedIds = new HashSet<>();
 
-		Ctx(RegistryAccess registries, List<RecipeHolder<?>> pristine, Set<String> userReplaced, Set<String> off) {
+		Ctx(RegistryAccess registries, List<RecipeHolder<?>> pristine, Set<String> userReplaced, Config config) {
 			this.registries = registries;
 			this.ops = registries.createSerializationContext(JsonOps.INSTANCE);
 			this.pristine = pristine;
 			this.userReplaced = userReplaced;
-			this.off = off;
+			this.config = config;
 			for (Identifier id : BuiltInRegistries.ITEM.keySet()) {
 				items.add(id.toString());
 			}
@@ -160,7 +192,7 @@ public final class Presets {
 		}
 
 		boolean on(String rule) {
-			return !off.contains(rule);
+			return !config.rules().contains(rule);
 		}
 
 		boolean has(String id) {
@@ -224,7 +256,7 @@ public final class Presets {
 					return;
 				}
 				ResourceKey<Recipe<?>> key = ResourceKey.create(Registries.RECIPE, CraftingsControl.id(path));
-				gens.add(new Gen(new RecipeHolder<>(key, recipe.get()), unlock));
+				gens.add(new Gen(new RecipeHolder<>(key, recipe.get()), unlock, !config.recipes().contains(key.identifier().toString())));
 			} catch (RuntimeException e) {
 				CraftingsControl.LOGGER.debug("Preset {} falhou", path, e);
 			}
@@ -424,7 +456,7 @@ public final class Presets {
 					result.addProperty("count", to);
 					int before = gens.size();
 					add(rule, origin, json, firstIngredient(json));
-					if (gens.size() > before) {
+					if (gens.size() > before && gens.get(gens.size() - 1).enabled()) {
 						replaced.add(origin);
 					}
 				} catch (RuntimeException e) {

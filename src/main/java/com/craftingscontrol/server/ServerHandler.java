@@ -18,6 +18,7 @@ import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 import com.craftingscontrol.CraftingsControl;
 import com.craftingscontrol.net.Payloads;
 import com.craftingscontrol.recipe.CustomRecipe;
+import com.craftingscontrol.recipe.Presets;
 import com.craftingscontrol.recipe.RecipeApplier;
 import com.craftingscontrol.recipe.RecipeBuilder;
 import com.craftingscontrol.recipe.RecipeCatalog;
@@ -68,6 +69,16 @@ public final class ServerHandler {
 				return;
 			}
 			delete(server, player, payload.id());
+		});
+
+		ServerPlayNetworking.registerGlobalReceiver(Payloads.SetPresetEnabled.TYPE, (payload, context) -> {
+			if (!canEdit(context.server(), context.player())) {
+				deny(context.player());
+				return;
+			}
+			Presets.setRecipeEnabled(payload.id(), payload.enabled());
+			RecipeApplier.apply(context.server(), true);
+			broadcastList(context.server());
 		});
 	}
 
