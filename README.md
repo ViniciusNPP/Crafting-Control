@@ -65,4 +65,4 @@ Geradas automaticamente a partir dos itens registrados (vanilla e mods que sigam
 - Limpeza: código e imports sem uso removidos.
 - **Stripped**: as regras `strip_log` e `strip_wood` agora vêm ligadas (o `presets.json` antigo é atualizado sozinho, versão 2). O machado volta da bancada, do inventário e do crafter com 1 de dano, respeitando Unbreaking, e não gasta no criativo.
 - **Desligar pré-prontas**: na lista, cada pré-pronta tem um olho (aberto = ligada, fechado = desligada); desligada, a linha escurece e a receita original do jogo volta. Fica salvo em `disabled_recipes` no `presets.json`.
-- **Receitas não editáveis**: o tooltip da linha vermelha agora diz o motivo (ingrediente com várias opções ou resultado com componentes).
+- **Recolorir**: as receitas de cor (concreto, pó, terracota, vidro, painel, vela, banner, harness e tapete branco) usam tags (`#minecraft:concrete` etc.) em vez de listar as 16 cores, então agora são editáveis.

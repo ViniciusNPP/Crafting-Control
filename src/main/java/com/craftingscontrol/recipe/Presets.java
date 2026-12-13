@@ -8,6 +8,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -317,43 +318,34 @@ public final class Presets {
 				}
 			}
 			if (on("carpet_white") && has("minecraft:white_carpet")) {
-				List<String> others = new ArrayList<>();
-				for (String color : COLORS) {
-					if (!color.equals("white") && has("minecraft:" + color + "_carpet")) {
-						others.add("minecraft:" + color + "_carpet");
-					}
-				}
-				if (!others.isEmpty()) {
-					add("carpet_white", "white", shapeless("minecraft:white_carpet", 1, others), String.join(",", others));
-				}
+				add("carpet_white", "white", shapeless("minecraft:white_carpet", 1, "#minecraft:wool_carpets"), "#minecraft:wool_carpets");
 			}
 		}
 
-		/** Recolorir: item colorido + tinta -> item na cor da tinta. */
+		/** Recolorir: qualquer item da familia (pela tag) + tinta -> item na cor da tinta. */
 		void recolor() {
 			if (!on("recolor")) {
 				return;
 			}
-			String[] families = {"concrete", "concrete_powder", "terracotta", "stained_glass", "stained_glass_pane", "candle", "banner"};
-			for (String family : families) {
+			// familia -> tag com todas as cores
+			Map<String, String> families = new LinkedHashMap<>();
+			families.put("concrete", "#minecraft:concrete");
+			families.put("concrete_powder", "#minecraft:concrete_powders");
+			families.put("terracotta", "#minecraft:terracotta");
+			families.put("stained_glass", "#c:glass_blocks/cheap"); // vidro comum e colorido, sem o fosco (tinted)
+			families.put("stained_glass_pane", "#c:glass_panes");
+			families.put("candle", "#minecraft:candles");
+			families.put("banner", "#minecraft:banners");
+			families.put("harness", "#minecraft:harnesses");
+			families.forEach((family, tag) -> {
 				for (String target : COLORS) {
 					String result = "minecraft:" + target + "_" + family;
 					String dye = "minecraft:" + target + "_dye";
-					if (!has(result) || !has(dye)) {
-						continue;
-					}
-					List<String> others = new ArrayList<>();
-					for (String c : COLORS) {
-						String id = "minecraft:" + c + "_" + family;
-						if (!c.equals(target) && has(id)) {
-							others.add(id);
-						}
-					}
-					if (!others.isEmpty()) {
-						add("recolor", family + "/" + target, shapeless(result, 1, others, dye), String.join(",", others));
+					if (has(result) && has(dye)) {
+						add("recolor", family + "/" + target, shapeless(result, 1, tag, dye), tag);
 					}
 				}
-			}
+			});
 		}
 
 		void stripping() {

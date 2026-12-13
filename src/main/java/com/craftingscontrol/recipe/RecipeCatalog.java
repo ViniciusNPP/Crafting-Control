@@ -157,7 +157,6 @@ public final class RecipeCatalog {
 		}
 
 		boolean editable = true;
-		String reason = "";
 		String result;
 		int count = 1;
 		JsonElement res = json.get("result");
@@ -172,7 +171,6 @@ public final class RecipeCatalog {
 			}
 			if (ro.has("components")) {
 				editable = false;
-				reason = "components";
 			}
 		} else {
 			result = res.getAsString();
@@ -191,7 +189,6 @@ public final class RecipeCatalog {
 				String cell = cellOf(ing.get(i));
 				if (cell == null) {
 					editable = false;
-					reason = "alternatives";
 					cell = firstOf(ing.get(i));
 				}
 				cells.set(i, cell);
@@ -215,7 +212,6 @@ public final class RecipeCatalog {
 					String cell = cellOf(key.get(symbol));
 					if (cell == null) {
 						editable = false;
-						reason = "alternatives";
 						cell = firstOf(key.get(symbol));
 					}
 					cells.set(row * 3 + col, cell);
@@ -234,9 +230,6 @@ public final class RecipeCatalog {
 		o.addProperty("origin", origin);
 		o.addProperty("preset", preset);
 		o.addProperty("disabled", RecipeApplier.disabledPresets().contains(origin));
-		if (!o.get("editable").getAsBoolean()) {
-			o.addProperty("reason", reason);
-		}
 		return o;
 	}
 

@@ -59,6 +59,5 @@
   "craftings_control.message.restored": "Receita restaurada ao original: %s",
   "craftings_control.list.enable": "Ativar receita",
   "craftings_control.list.disable": "Desativar receita",
-  "craftings_control.list.not_editable.alternatives": "Não editável: um ingrediente aceita vários itens diferentes",
-  "craftings_control.list.not_editable.components": "Não editável: o resultado tem dados especiais (componentes)"
+  "craftings_control.list.not_editable": "Não é possível editar"
 }

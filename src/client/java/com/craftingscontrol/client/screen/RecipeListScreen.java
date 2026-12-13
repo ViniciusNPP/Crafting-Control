@@ -292,7 +292,7 @@ public class RecipeListScreen extends Screen {
 				}
 			}
 			if (tooltip == null && i == hoverRow && !row.entry().editable()) {
-				tooltip = Component.translatable("craftings_control.list.not_editable." + row.entry().reason());
+				tooltip = Component.translatable("craftings_control.list.not_editable");
 			}
 		}
 		g.disableScissor();
