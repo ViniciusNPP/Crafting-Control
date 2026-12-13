@@ -15,6 +15,8 @@ public enum Station {
 	BLAST_FURNACE("blast_furnace", "minecraft:blast_furnace", "minecraft:blasting", 100),
 	SMOKER("smoker", "minecraft:smoker", "minecraft:smoking", 100),
 	CAMPFIRE("campfire", "minecraft:campfire", "minecraft:campfire_cooking", 600),
+	/** Nao existe receita de pedra de amolar no jogo: estas ficam so no mod (ver {@link GrindstoneRecipes}). */
+	GRINDSTONE("grindstone", "minecraft:grindstone", null, 0),
 	SMITHING("smithing", "minecraft:smithing_table", "minecraft:smithing_transform", 0);
 
 	private final String id;
@@ -57,6 +59,7 @@ public enum Station {
 		return switch (this) {
 			case CRAFTING -> new int[] {0, 1, 2, 3, 4, 5, 6, 7, 8};
 			case SMITHING -> new int[] {0, 1, 2};
+			case GRINDSTONE -> new int[] {0, 1};
 			default -> new int[] {0};
 		};
 	}
@@ -66,6 +69,7 @@ public enum Station {
 		return switch (this) {
 			case CRAFTING -> cells.stream().anyMatch(c -> !c.isEmpty());
 			case SMITHING -> !cells.get(1).isEmpty();
+			case GRINDSTONE -> !cells.get(0).isEmpty() || !cells.get(1).isEmpty();
 			default -> !cells.get(0).isEmpty();
 		};
 	}

@@ -45,20 +45,29 @@ public final class RecipeBuilder {
 		return ResourceKey.create(Registries.RECIPE, CraftingsControl.id(r.id()));
 	}
 
-	public static Built build(HolderLookup.Provider registries, CustomRecipe r) {
+	/** Mensagem de erro se a receita nao serve (faltam ingredientes, item ou tag desconhecidos), senao {@code null}. */
+	public static @Nullable String validate(HolderLookup.Provider registries, CustomRecipe r) {
 		if (!r.hasIngredient()) {
-			return new Built(null, "faltam ingredientes");
+			return "faltam ingredientes";
 		}
 		Identifier resultId = Identifier.tryParse(r.result());
 		Optional<Item> resultItem = resultId == null ? Optional.empty() : BuiltInRegistries.ITEM.getOptional(resultId);
 		if (resultItem.isEmpty() || r.result().equals("minecraft:air")) {
-			return new Built(null, "item de resultado desconhecido: " + r.result());
+			return "item de resultado desconhecido: " + r.result();
 		}
 		for (String cell : r.cells()) {
 			String error = checkIngredient(registries, cell);
 			if (error != null) {
-				return new Built(null, error);
+				return error;
 			}
+		}
+		return null;
+	}
+
+	public static Built build(HolderLookup.Provider registries, CustomRecipe r) {
+		String invalid = validate(registries, r);
+		if (invalid != null) {
+			return new Built(null, invalid);
 		}
 
 		JsonObject json = new JsonObject();

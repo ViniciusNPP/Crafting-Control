@@ -104,7 +104,17 @@ public final class RecipeApplier {
 		List<RecipeHolder<?>> mine = new ArrayList<>();
 		List<Active> newActive = new ArrayList<>();
 		Set<String> replaced = new HashSet<>();
+		List<CustomRecipe> grindstone = new ArrayList<>();
 		for (CustomRecipe recipe : RecipeStore.load()) {
+			if (recipe.station() == Station.GRINDSTONE) {
+				String error = RecipeBuilder.validate(registries, recipe);
+				if (error == null) {
+					grindstone.add(recipe);
+				} else {
+					CraftingsControl.LOGGER.warn("Receita '{}' ignorada: {}", recipe.name(), error);
+				}
+				continue;
+			}
 			RecipeBuilder.Built built = RecipeBuilder.build(registries, recipe);
 			if (built.ok()) {
 				mine.add(built.holder());
@@ -116,6 +126,8 @@ public final class RecipeApplier {
 				CraftingsControl.LOGGER.warn("Receita '{}' ignorada: {}", recipe.name(), built.error());
 			}
 		}
+
+		GrindstoneRecipes.set(grindstone);
 
 		// Receitas pre-prontas (geradas a partir dos itens registrados). As que o jogador substituiu nao entram.
 		Presets.Result generated = Presets.generate(registries, pristine, new HashSet<>(replaced));

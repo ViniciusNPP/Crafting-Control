@@ -73,4 +73,7 @@ Geradas automaticamente a partir dos itens registrados (vanilla e mods que sigam
 - **Editor**: ao criar uma receita nova, o botão com o ícone do bloco (à direita do painel) escolhe o bloco. Ao editar, vale o bloco da receita.
 - **Recipes list**: botão com o ícone do bloco à esquerda dos filtros (padrão: mesa de trabalho; "All" mostra todos).
 - **Nome automático**: o campo de nome já vem com o nome do item resultado; se já existir (salvas ou do jogo), ganha " (n)" (a segunda é "(2)").
-- Pendente: grindstone (precisa de um tipo de receita próprio) e fletching table (1.4.0).
+- **Grindstone**: receitas novas só do mod (o jogo não tem receitas para ela). Dois quadrados de entrada em qualquer ordem (ou só um) e um resultado. Vale no lugar de reparar/desencantar quando a combinação bate; os quadrados passam a aceitar os itens dessas receitas. Em servidor dedicado o cliente não conhece essas receitas (só o servidor), então o resultado aparece após a resposta do servidor.
+- **Pré-prontas `split_cooking`**: receitas de fornalha/blast/smoker/fogueira com vários itens (ex.: ferramentas que viram pepita) viram uma receita por item, editáveis.
+- **Editor**: campo de tempo agora tem fundo preto e borda cinza; a mensagem de erro aparece acima do painel.
+- Pendente: fletching table (1.4.0).

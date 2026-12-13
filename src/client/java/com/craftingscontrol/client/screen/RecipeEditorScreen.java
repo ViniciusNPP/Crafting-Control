@@ -146,8 +146,8 @@ public class RecipeEditorScreen extends Screen {
 
 		listW = COLS * CELL_W + SCROLL_W + 4;
 		int fixed = panelH() + 4 + 20 + 4 + 20 + 2 + (editing != null ? MAIN_ROW_H : 0);
-		listH = Math.max(40, Math.min(3 * CELL_H, this.height - 8 - fixed));
-		int top = Math.max(4, (this.height - (fixed + listH)) / 2);
+		listH = Math.max(40, Math.min(3 * CELL_H, this.height - 20 - fixed));
+		int top = Math.max(16, (this.height - (fixed + listH)) / 2);
 
 		panelX = (this.width - panelW()) / 2;
 		panelY = top;
@@ -199,7 +199,7 @@ public class RecipeEditorScreen extends Screen {
 			timeBox.setMaxLength(6);
 			timeBox.setValue(timeText);
 			timeBox.setResponder(t -> timeText = t);
-			addRenderableWidget(timeBox);
+			addWidget(timeBox);
 		}
 		picker = null;
 		if (editing == null) {
@@ -238,6 +238,7 @@ public class RecipeEditorScreen extends Screen {
 		return switch (station) {
 			case CRAFTING -> 84;
 			case SMITHING -> 66;
+			case GRINDSTONE -> 70;
 			default -> 78;
 		};
 	}
@@ -252,11 +253,17 @@ public class RecipeEditorScreen extends Screen {
 			default -> 16;
 		};
 	}
-	private int slotY(int i) { return panelY + (station == Station.CRAFTING ? 17 + (i / 3) * 18 : 22); }
+	private int slotY(int i) {
+		return panelY + switch (station) {
+			case CRAFTING -> 17 + (i / 3) * 18;
+			case GRINDSTONE -> 14 + i * 24;
+			default -> 22;
+		};
+	}
 	private int resultX() { return panelX + panelW() - edge() - 26; }
-	private int resultY() { return panelY + (station == Station.CRAFTING ? 31 : 18); }
+	private int resultY() { return panelY + (station == Station.CRAFTING ? 31 : station == Station.GRINDSTONE ? 22 : 18); }
 	private int arrowX() { return panelX + (station == Station.CRAFTING ? 97 : station == Station.SMITHING ? 90 : 47); }
-	private int arrowY() { return panelY + (station == Station.CRAFTING ? 37 : 24); }
+	private int arrowY() { return panelY + (station == Station.CRAFTING ? 37 : station == Station.GRINDSTONE ? 28 : 24); }
 	private int tableBtnX() { return listX + listW - 20; }
 	private int listBtnX() { return tableBtnX() - 22; }
 
@@ -699,8 +706,8 @@ public class RecipeEditorScreen extends Screen {
 		Ui.panel(g, panelX, panelY, panelW(), panelH());
 		g.text(this.font, this.title.getString(), panelX + 8, panelY + 6, Ui.TEXT_DARK, false);
 		if (!status.isEmpty() && Util.getMillis() < statusUntil) {
-			int w = this.font.width(status);
-			g.text(this.font, status, panelX + panelW() - 8 - w, panelY + 6, 0xFFAA0000, false);
+			// mensagem fora do painel, centralizada logo acima dele
+			g.centeredText(this.font, Component.literal(status), this.width / 2, panelY - 12, 0xFFFF5555);
 		}
 
 		for (int i : station.slots()) {
@@ -746,6 +753,7 @@ public class RecipeEditorScreen extends Screen {
 		}
 
 		if (timeBox != null) {
+			timeBox.extractRenderState(g, mx, my, 0f);
 			g.text(this.font, "s", panelX + 77, panelY + 56, Ui.TEXT_DARK, false);
 			if (Ui.in(mx, my, timeBox.getX(), timeBox.getY(), timeBox.getWidth(), timeBox.getHeight())) {
 				g.setTooltipForNextFrame(this.font, Component.translatable("craftings_control.editor.cook_time"), mx, my);

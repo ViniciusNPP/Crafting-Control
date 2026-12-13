@@ -65,6 +65,7 @@
   "craftings_control.station.blast_furnace": "Alto-forno",
   "craftings_control.station.smoker": "Defumador",
   "craftings_control.station.campfire": "Fogueira / Fogueira de almas",
+  "craftings_control.station.grindstone": "Pedra de amolar",
   "craftings_control.station.smithing": "Mesa de ferraria",
   "craftings_control.editor.cook_time": "Tempo de cozimento (segundos)"
 }

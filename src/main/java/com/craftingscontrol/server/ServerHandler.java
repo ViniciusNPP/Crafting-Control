@@ -23,6 +23,7 @@ import com.craftingscontrol.recipe.RecipeApplier;
 import com.craftingscontrol.recipe.RecipeBuilder;
 import com.craftingscontrol.recipe.RecipeCatalog;
 import com.craftingscontrol.recipe.RecipeStore;
+import com.craftingscontrol.recipe.Station;
 
 /** Logica do lado do servidor: permissao, salvar/apagar, aplicar e sincronizar. */
 public final class ServerHandler {
@@ -105,9 +106,11 @@ public final class ServerHandler {
 	 * Se a receita substitui outra e ficou igual a ela, a do mod e apagada (a original volta a valer).
 	 */
 	public static String trySave(MinecraftServer server, CustomRecipe recipe, String replacesId) {
-		RecipeBuilder.Built built = RecipeBuilder.build(server.registryAccess(), recipe);
-		if (!built.ok()) {
-			return built.error();
+		// pedra de amolar nao tem receita "de verdade" no jogo: so checamos se os itens existem
+		String error = recipe.station() == Station.GRINDSTONE ? RecipeBuilder.validate(server.registryAccess(), recipe)
+				: RecipeBuilder.build(server.registryAccess(), recipe).error();
+		if (error != null) {
+			return error;
 		}
 		if (RecipeCatalog.restoresOriginal(server, recipe)) {
 			RecipeStore.delete(recipe.id());

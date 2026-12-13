@@ -80,7 +80,7 @@ public final class Presets {
 			"pane_to_glass", "clay", "quartz", "bricks", "wool_string", "piston", "carpet_white", "carpet_wool",
 			"wall_to_block", "strip_log", "strip_wood", "dropper_dispenser", "dispenser_dropper", "melon", "blue_ice",
 			"packed_ice", "sticks_planks", "door_planks", "button_planks", "buttons_4", "trapdoor_planks",
-			"sign_planks", "hanging_sign");
+			"sign_planks", "hanging_sign", "split_cooking");
 
 	private static synchronized Config loadConfig() {
 		Path file = configFile();
@@ -278,6 +278,7 @@ public final class Presets {
 			family("hanging_sign", "_hanging_sign", null, List.of("stripped"), 1, 1);
 			overrides("stairs_6", "_stairs", 4, 6);
 			overrides("buttons_4", "_button", 1, 4);
+			splitCooking();
 			stripping();
 			simple();
 			wool();
@@ -448,18 +449,53 @@ public final class Presets {
 					result.addProperty("count", to);
 					// Ingrediente com varias opcoes (ex.: escadas que aceitam blocos diferentes): uma receita por opcao,
 					// para cada uma poder ser editada (o editor guarda um item ou tag por quadrado).
-					Map<String, JsonObject> variants = splitAlternatives(origin, json);
-					boolean anyEnabled = false;
-					for (Map.Entry<String, JsonObject> variant : variants.entrySet()) {
-						int before = gens.size();
-						add(rule, variant.getKey(), variant.getValue(), firstIngredient(variant.getValue()));
-						anyEnabled |= gens.size() > before && gens.get(gens.size() - 1).enabled();
-					}
-					if (anyEnabled) {
-						replaced.add(origin);
-					}
+					addVariants(rule, origin, json);
 				} catch (RuntimeException e) {
 					CraftingsControl.LOGGER.debug("Override {} falhou", origin, e);
+				}
+			}
+		}
+
+		/** Adiciona uma receita por alternativa de {@code json}; se alguma ficou ligada, a original some. */
+		void addVariants(String rule, String origin, JsonObject json) {
+			boolean anyEnabled = false;
+			for (Map.Entry<String, JsonObject> variant : splitAlternatives(origin, json).entrySet()) {
+				int before = gens.size();
+				add(rule, variant.getKey(), variant.getValue(), firstIngredient(variant.getValue()));
+				anyEnabled |= gens.size() > before && gens.get(gens.size() - 1).enabled();
+			}
+			if (anyEnabled) {
+				replaced.add(origin);
+			}
+		}
+
+		/**
+		 * Receitas de fornalha/blast/smoker/fogueira cujo ingrediente aceita varios itens (ex.: ferramentas que
+		 * viram pepita): uma receita por item, para cada uma poder ser editada.
+		 */
+		void splitCooking() {
+			if (!on("split_cooking")) {
+				return;
+			}
+			for (RecipeHolder<?> holder : pristine) {
+				String origin = holder.id().identifier().toString();
+				if (userReplaced.contains(origin) || replaced.contains(origin)) {
+					continue;
+				}
+				try {
+					Optional<JsonElement> encoded = Recipe.CODEC.encodeStart(ops, holder.value()).result();
+					if (encoded.isEmpty() || !encoded.get().isJsonObject()) {
+						continue;
+					}
+					JsonObject json = encoded.get().getAsJsonObject();
+					String type = json.has("type") ? json.get("type").getAsString() : "";
+					Station station = Station.fromType(type);
+					if (station == null || !station.cooking() || !json.has("ingredient") || !json.get("ingredient").isJsonArray()) {
+						continue;
+					}
+					addVariants("split_cooking", origin, json);
+				} catch (RuntimeException e) {
+					CraftingsControl.LOGGER.debug("Divisao de {} falhou", origin, e);
 				}
 			}
 		}
@@ -472,7 +508,10 @@ public final class Presets {
 			Map<String, JsonObject> out = new LinkedHashMap<>();
 			JsonArray alternatives = null;
 			int slots = 0;
-			if (json.has("key") && json.get("key").isJsonObject()) {
+			if (json.has("ingredient") && json.get("ingredient").isJsonArray()) {
+				alternatives = json.getAsJsonArray("ingredient");
+				slots = 1;
+			} else if (json.has("key") && json.get("key").isJsonObject()) {
 				for (Map.Entry<String, JsonElement> e : json.getAsJsonObject("key").entrySet()) {
 					if (e.getValue().isJsonArray()) {
 						alternatives = e.getValue().getAsJsonArray();
@@ -487,13 +526,15 @@ public final class Presets {
 					}
 				}
 			}
-			if (slots != 1 || alternatives.size() > 16) {
+			if (slots != 1 || alternatives.size() > 64) {
 				out.put(name, json);
 				return out;
 			}
 			for (JsonElement alt : alternatives) {
 				JsonObject copy = json.deepCopy();
-				if (copy.has("key")) {
+				if (copy.has("ingredient")) {
+					copy.add("ingredient", alt);
+				} else if (copy.has("key")) {
 					JsonObject key = copy.getAsJsonObject("key");
 					for (String symbol : new ArrayList<>(key.keySet())) {
 						if (key.get(symbol).isJsonArray()) {
@@ -515,7 +556,9 @@ public final class Presets {
 
 		static String firstIngredient(JsonObject json) {
 			JsonElement first = null;
-			if (json.has("ingredients") && json.get("ingredients").isJsonArray() && !json.getAsJsonArray("ingredients").isEmpty()) {
+			if (json.has("ingredient")) {
+				first = json.get("ingredient");
+			} else if (json.has("ingredients") && json.get("ingredients").isJsonArray() && !json.getAsJsonArray("ingredients").isEmpty()) {
 				first = json.getAsJsonArray("ingredients").get(0);
 			} else if (json.has("key") && json.get("key").isJsonObject()) {
 				first = json.getAsJsonObject("key").entrySet().stream().findFirst().map(Map.Entry::getValue).orElse(null);

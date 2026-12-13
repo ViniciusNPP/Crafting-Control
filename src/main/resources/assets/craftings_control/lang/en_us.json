@@ -65,6 +65,7 @@
   "craftings_control.station.blast_furnace": "Blast furnace",
   "craftings_control.station.smoker": "Smoker",
   "craftings_control.station.campfire": "Campfire / Soul campfire",
+  "craftings_control.station.grindstone": "Grindstone",
   "craftings_control.station.smithing": "Smithing table",
   "craftings_control.editor.cook_time": "Cooking time (seconds)"
 }
