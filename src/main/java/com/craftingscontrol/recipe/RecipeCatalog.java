@@ -48,6 +48,17 @@ public final class RecipeCatalog {
 			o.addProperty("origin", r.replaces());
 			out.add(o);
 		}
+		for (GrindstoneRecipes.Builtin b : GrindstoneRecipes.builtins()) {
+			if (!hidden.contains(b.origin())) {
+				JsonObject o = b.recipe().toJson();
+				o.addProperty("source", "mod");
+				o.addProperty("editable", true);
+				o.addProperty("origin", b.origin());
+				o.addProperty("preset", true);
+				o.addProperty("disabled", RecipeApplier.disabledPresets().contains(b.origin()));
+				out.add(o);
+			}
+		}
 		sorted(ops, RecipeApplier.presets().stream().filter(h -> !hidden.contains(id(h))).toList()).forEach(out::add);
 		sorted(ops, RecipeApplier.pristine().stream().filter(h -> !hidden.contains(id(h))).toList()).forEach(out::add);
 		return out;
@@ -60,6 +71,13 @@ public final class RecipeCatalog {
 	public static boolean restoresOriginal(MinecraftServer server, CustomRecipe recipe) {
 		if (recipe.replaces().isEmpty()) {
 			return false;
+		}
+		for (GrindstoneRecipes.Builtin b : GrindstoneRecipes.builtins()) {
+			if (b.origin().equals(recipe.replaces())) {
+				CustomRecipe base = b.recipe();
+				return base.cells().equals(recipe.cells()) && base.result().equals(recipe.result()) && base.count() == recipe.count()
+						&& base.time() == recipe.time() && base.station() == recipe.station();
+			}
 		}
 		RegistryOps<JsonElement> ops = ops(server);
 		for (List<RecipeHolder<?>> group : List.of(RecipeApplier.pristine(), RecipeApplier.presets())) {

@@ -117,6 +117,19 @@ final class Ui {
 		}
 	}
 
+	/** Caixa seletora 12x12 no estilo dos campos do jogo (fundo preto, borda cinza); {@code locked} = fixa, nao muda. */
+	static void checkbox(GuiGraphicsExtractor g, int x, int y, boolean checked, boolean locked, boolean hover) {
+		g.fill(x, y, x + 12, y + 12, hover && !locked ? 0xFFFFFFFF : 0xFFA0A0A0);
+		g.fill(x + 1, y + 1, x + 11, y + 11, 0xFF000000);
+		if (checked) {
+			int c = locked ? 0xFF707070 : 0xFFFFFFFF;
+			int[][] marks = {{2, 6}, {3, 7}, {4, 8}, {5, 7}, {6, 6}, {7, 5}, {8, 4}};
+			for (int[] m : marks) {
+				g.fill(x + m[0], y + m[1], x + m[0] + 2, y + m[1] + 2, c);
+			}
+		}
+	}
+
 	/** Icone de lixeira (12x14). */
 	static void trash(GuiGraphicsExtractor g, int x, int y, boolean hover) {
 		int c = hover ? RED : 0xFFD0D0D0;

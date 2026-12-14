@@ -24,6 +24,8 @@ import com.google.gson.JsonParser;
 import com.mojang.serialization.JsonOps;
 
 import net.minecraft.core.RegistryAccess;
+import org.jspecify.annotations.Nullable;
+
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.Identifier;
@@ -80,7 +82,34 @@ public final class Presets {
 			"pane_to_glass", "clay", "quartz", "bricks", "wool_string", "piston", "carpet_white", "carpet_wool",
 			"wall_to_block", "strip_log", "strip_wood", "dropper_dispenser", "dispenser_dropper", "melon", "blue_ice",
 			"packed_ice", "sticks_planks", "door_planks", "button_planks", "buttons_4", "trapdoor_planks",
-			"sign_planks", "hanging_sign", "split_cooking");
+			"sign_planks", "hanging_sign", "split_cooking", "melt_ingots", "raw_blocks", "horse_armor", "nautilus_armor",
+			"logs_chest", "logs_sticks", GrindstoneRecipes.DISENCHANT_RULE);
+
+	/** Material do item -> lingote que ele rende ao ser derretido (ferramentas e armaduras). */
+	private static final String[][] MELT_MATERIALS = {{"iron", "iron"}, {"golden", "gold"}, {"copper", "copper"}};
+	/** Parte -> quantidade de lingotes devolvidos ao derreter. */
+	private static final Map<String, Integer> MELT_PARTS = new LinkedHashMap<>();
+
+	static {
+		for (String tool : new String[] {"axe", "pickaxe", "shovel", "sword", "hoe", "spear"}) {
+			MELT_PARTS.put(tool, 1);
+		}
+		MELT_PARTS.put("boots", 2);
+		MELT_PARTS.put("helmet", 2);
+		MELT_PARTS.put("leggings", 3);
+		MELT_PARTS.put("horse_armor", 3);
+		MELT_PARTS.put("nautilus_armor", 3);
+		MELT_PARTS.put("chestplate", 4);
+	}
+
+	private record Melt(String ingot, int count) {
+	}
+
+	/** Estado de uma regra para outras classes (ex.: receita embutida da grindstone). */
+	public static boolean isRecipeEnabled(String rule, String recipeId) {
+		Config config = loadConfig();
+		return !config.rules().contains("*") && !config.rules().contains(rule) && !config.recipes().contains(recipeId);
+	}
 
 	private static synchronized Config loadConfig() {
 		Path file = configFile();
@@ -279,6 +308,9 @@ public final class Presets {
 			overrides("stairs_6", "_stairs", 4, 6);
 			overrides("buttons_4", "_button", 1, 4);
 			splitCooking();
+			rawBlocks();
+			mountArmor();
+			logs();
 			stripping();
 			simple();
 			wool();
@@ -471,10 +503,12 @@ public final class Presets {
 
 		/**
 		 * Receitas de fornalha/blast/smoker/fogueira cujo ingrediente aceita varios itens (ex.: ferramentas que
-		 * viram pepita): uma receita por item, para cada uma poder ser editada.
+		 * viram pepita): uma receita por item, para cada uma poder ser editada. Ferramentas e armaduras de
+		 * ferro, ouro e cobre rendem lingotes em vez de pepitas (regra "melt_ingots").
 		 */
 		void splitCooking() {
-			if (!on("split_cooking")) {
+			boolean melt = on("melt_ingots");
+			if (!on("split_cooking") && !melt) {
 				return;
 			}
 			for (RecipeHolder<?> holder : pristine) {
@@ -490,13 +524,164 @@ public final class Presets {
 					JsonObject json = encoded.get().getAsJsonObject();
 					String type = json.has("type") ? json.get("type").getAsString() : "";
 					Station station = Station.fromType(type);
-					if (station == null || !station.cooking() || !json.has("ingredient") || !json.get("ingredient").isJsonArray()) {
+					if (station == null || !station.cooking() || !json.has("ingredient")) {
 						continue;
 					}
-					addVariants("split_cooking", origin, json);
+					JsonElement ingredient = json.get("ingredient");
+					boolean array = ingredient.isJsonArray();
+					List<JsonElement> alternatives = new ArrayList<>();
+					if (array) {
+						ingredient.getAsJsonArray().forEach(alternatives::add);
+					} else if (ingredient.isJsonPrimitive()) {
+						alternatives.add(ingredient);
+					}
+					boolean any = false;
+					for (JsonElement alt : alternatives) {
+						String altId = alt.getAsString();
+						JsonObject copy = json.deepCopy();
+						copy.add("ingredient", alt);
+						String rule = "split_cooking";
+						Melt m = melt ? meltOf(altId) : null;
+						if (m != null) {
+							JsonObject result = new JsonObject();
+							result.addProperty("id", m.ingot());
+							result.addProperty("count", m.count());
+							copy.add("result", result);
+							rule = "melt_ingots";
+							meltCovered.add(type + "|" + altId);
+						} else if (!array) {
+							continue;
+						}
+						int before = gens.size();
+						add(rule, origin + "/" + altId, copy, altId);
+						any |= gens.size() > before && gens.get(gens.size() - 1).enabled();
+					}
+					if (any) {
+						replaced.add(origin);
+					}
 				} catch (RuntimeException e) {
 					CraftingsControl.LOGGER.debug("Divisao de {} falhou", origin, e);
 				}
+			}
+			if (melt) {
+				meltExtras();
+			}
+		}
+
+		final Set<String> meltCovered = new HashSet<>();
+
+		/** Lingote e quantidade que o item rende ao ser derretido, ou {@code null} se nao for ferramenta/armadura da tabela. */
+		@Nullable Melt meltOf(String itemId) {
+			for (String[] material : MELT_MATERIALS) {
+				for (Map.Entry<String, Integer> part : MELT_PARTS.entrySet()) {
+					if (itemId.equals("minecraft:" + material[0] + "_" + part.getKey()) && has("minecraft:" + material[1] + "_ingot")) {
+						return new Melt("minecraft:" + material[1] + "_ingot", part.getValue());
+					}
+				}
+			}
+			return null;
+		}
+
+		/** Itens da tabela que o jogo nao derrete (ex.: armadura de nautilus): cria a receita do zero. */
+		void meltExtras() {
+			for (String type : new String[] {"minecraft:smelting", "minecraft:blasting"}) {
+				for (String[] material : MELT_MATERIALS) {
+					for (Map.Entry<String, Integer> part : MELT_PARTS.entrySet()) {
+						String item = "minecraft:" + material[0] + "_" + part.getKey();
+						String ingot = "minecraft:" + material[1] + "_ingot";
+						if (!has(item) || !has(ingot) || meltCovered.contains(type + "|" + item)) {
+							continue;
+						}
+						add("melt_ingots", type.substring(type.indexOf(':') + 1) + "/" + item.replace(':', '_'),
+								cooking(type, item, ingot, part.getValue(), 0.1, type.endsWith("smelting") ? 200 : 100), item);
+					}
+				}
+			}
+		}
+
+		static JsonObject cooking(String type, String in, String out, int count, double xp, int ticks) {
+			JsonObject j = new JsonObject();
+			j.addProperty("type", type);
+			j.addProperty("category", "misc");
+			j.addProperty("ingredient", in);
+			JsonObject r = new JsonObject();
+			r.addProperty("id", out);
+			r.addProperty("count", count);
+			j.add("result", r);
+			j.addProperty("experience", xp);
+			j.addProperty("cookingtime", ticks);
+			j.addProperty("cooking_time", ticks);
+			return j;
+		}
+
+		/** Bloco de minerio bruto -> 9 lingotes, levando 9x mais tempo que o minerio bruto. */
+		void rawBlocks() {
+			if (!on("raw_blocks")) {
+				return;
+			}
+			String[][] ores = {{"iron", "0.7"}, {"copper", "0.7"}, {"gold", "1.0"}};
+			for (String[] ore : ores) {
+				String block = "minecraft:raw_" + ore[0] + "_block";
+				String ingot = "minecraft:" + ore[0] + "_ingot";
+				if (!has(block) || !has(ingot)) {
+					continue;
+				}
+				double xp = Double.parseDouble(ore[1]) * 9;
+				add("raw_blocks", "smelting/" + ore[0], cooking("minecraft:smelting", block, ingot, 9, xp, 200 * 9), block);
+				add("raw_blocks", "blasting/" + ore[0], cooking("minecraft:blasting", block, ingot, 9, xp, 100 * 9), block);
+			}
+		}
+
+		/** Armaduras de cavalo e de nautilus feitas com lingotes (o jogo so as da como saque). */
+		void mountArmor() {
+			Set<String> crafted = null;
+			for (String[] material : MELT_MATERIALS) {
+				String ingot = "minecraft:" + material[1] + "_ingot";
+				for (String kind : new String[] {"horse_armor", "nautilus_armor"}) {
+					String rule = kind;
+					String item = "minecraft:" + material[0] + "_" + kind;
+					if (!on(rule) || !has(item) || !has(ingot)) {
+						continue;
+					}
+					if (crafted == null) {
+						crafted = craftedItems();
+					}
+					if (crafted.contains(item)) {
+						continue; // o jogo (ou outro mod) ja tem receita para ele
+					}
+					List<String> pattern = kind.equals("horse_armor") ? List.of("I I", "III", "I I") : List.of("  I", "III", "III");
+					add(rule, material[0], shaped(item, 1, pattern, Map.of("I", ingot)), ingot);
+				}
+			}
+		}
+
+		/** Ids dos itens que alguma receita de mesa do jogo ja produz. */
+		Set<String> craftedItems() {
+			Set<String> out = new HashSet<>();
+			for (RecipeHolder<?> holder : pristine) {
+				try {
+					Optional<JsonElement> encoded = Recipe.CODEC.encodeStart(ops, holder.value()).result();
+					if (encoded.isPresent() && encoded.get().isJsonObject() && encoded.get().getAsJsonObject().has("result")
+							&& encoded.get().getAsJsonObject().get("result").isJsonObject()
+							&& encoded.get().getAsJsonObject().getAsJsonObject("result").has("id")) {
+						out.add(encoded.get().getAsJsonObject().getAsJsonObject("result").get("id").getAsString());
+					}
+				} catch (RuntimeException e) {
+					// receita que nao codifica: ignora
+				}
+			}
+			return out;
+		}
+
+		/** Toras: 8 em anel rendem 4 baus; 2 em coluna rendem 16 gravetos. */
+		void logs() {
+			if (on("logs_chest") && has("minecraft:chest")) {
+				add("logs_chest", "chest", shaped("minecraft:chest", 4, List.of("LLL", "L L", "LLL"), Map.of("L", "#minecraft:logs")),
+						"#minecraft:logs");
+			}
+			if (on("logs_sticks") && has("minecraft:stick")) {
+				add("logs_sticks", "stick", shaped("minecraft:stick", 16, List.of("L", "L"), Map.of("L", "#minecraft:logs")),
+						"#minecraft:logs");
 			}
 		}
 

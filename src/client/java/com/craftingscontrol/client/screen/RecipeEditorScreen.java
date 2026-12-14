@@ -15,7 +15,11 @@ import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.input.CharacterEvent;
 import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
+import net.minecraft.core.registries.Registries;
 import net.minecraft.network.chat.Component;
+import net.minecraft.resources.Identifier;
+import net.minecraft.tags.TagKey;
+import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 
 import com.craftingscontrol.client.ClientState;
@@ -86,6 +90,18 @@ public class RecipeEditorScreen extends Screen {
 	private @Nullable EditBox timeBox;
 	private @Nullable StationPicker picker;
 
+	// Pedra de amolar: modo (CustomRecipe.GRIND_*), o que o desencantar passa (PASS_*) e quais itens sao gastos
+	private int grindMode = CustomRecipe.GRIND_REPAIR;
+	private int grindPass = CustomRecipe.PASS_ALL;
+	private boolean consumeTop = true;
+	private boolean consumeBottom = true;
+	private @Nullable OptionBox modeBox;
+	private @Nullable OptionBox passBox;
+	private static final int[] MODE_ORDER = {CustomRecipe.GRIND_REPAIR, CustomRecipe.GRIND_DISENCHANT, CustomRecipe.GRIND_CRAFT};
+	private static final String[] MODE_KEYS = {"repair", "disenchant", "craft"};
+	private static final String[] PASS_KEYS = {"all", "top", "down"};
+	private static final TagKey<Item> DURABLE = TagKey.create(Registries.ITEM, Identifier.withDefaultNamespace("enchantable/durability"));
+
 	// Layout
 	private int panelX, panelY, buttonsY, searchY, listX, listY, listW, listH;
 
@@ -132,7 +148,158 @@ public class RecipeEditorScreen extends Screen {
 			resultId = editing.result();
 			resultCount = editing.count();
 			shapeless = editing.shapeless();
+			if (station == Station.GRINDSTONE) {
+				grindMode = editing.grindMode();
+				grindPass = editing.grindPass();
+				consumeTop = editing.consumesTop();
+				consumeBottom = editing.consumesBottom();
+			}
 		}
+		forceCells();
+	}
+
+	// ---------------------------------------------------------------- pedra de amolar
+
+	private boolean grind() {
+		return station == Station.GRINDSTONE;
+	}
+
+	/** Reparar e desencantar nao escolhem o resultado: ele sai do que esta nos quadrados. */
+	private boolean autoResult() {
+		return grind() && grindMode != CustomRecipe.GRIND_CRAFT;
+	}
+
+	private String shownResult() {
+		if (grind() && grindMode == CustomRecipe.GRIND_REPAIR) {
+			return cells[0];
+		}
+		if (grind() && grindMode == CustomRecipe.GRIND_DISENCHANT) {
+			return "minecraft:enchanted_book";
+		}
+		return resultId;
+	}
+
+	private int shownCount() {
+		return autoResult() ? 1 : resultCount;
+	}
+
+	/** Desencantar: o quadrado de baixo e sempre um livro. */
+	private void forceCells() {
+		if (grind() && grindMode == CustomRecipe.GRIND_DISENCHANT) {
+			cells[1] = "minecraft:book";
+		}
+	}
+
+	private boolean lockedCell(int i) {
+		return grind() && grindMode == CustomRecipe.GRIND_DISENCHANT && i == 1;
+	}
+
+	/** Reparar so aceita em cima itens com durabilidade (tag minecraft:enchantable/durability). */
+	private boolean isDurable(String id) {
+		if (CustomRecipe.isTag(id)) {
+			return id.equals("#minecraft:enchantable/durability");
+		}
+		return iconFor(id).is(DURABLE);
+	}
+
+	private boolean topConsumed() {
+		return consumeTop || (grind() && grindMode == CustomRecipe.GRIND_REPAIR); // reparar sempre leva o item de cima
+	}
+
+	private void setGrindMode(int mode) {
+		if (mode == grindMode) {
+			return;
+		}
+		if (grindMode == CustomRecipe.GRIND_DISENCHANT && cells[1].equals("minecraft:book")) {
+			cells[1] = "";
+		}
+		grindMode = mode;
+		if (mode == CustomRecipe.GRIND_REPAIR && !cells[0].isEmpty() && !isDurable(cells[0])) {
+			cells[0] = "";
+		}
+		forceCells();
+	}
+
+	private boolean optionOpen() {
+		return (modeBox != null && modeBox.isOpen()) || (passBox != null && passBox.isOpen());
+	}
+
+	private int checkX() { return panelX + 14; }
+	private int checkY(int i) { return slotY(i) + 3; }
+
+	private void createGrindWidgets() {
+		modeBox = null;
+		passBox = null;
+		if (!grind()) {
+			return;
+		}
+		List<Component> modes = new ArrayList<>();
+		for (String key : MODE_KEYS) {
+			modes.add(Component.translatable("craftings_control.grind.mode." + key));
+		}
+		int modeIndex = Arrays.stream(MODE_ORDER).boxed().toList().indexOf(grindMode);
+		modeBox = new OptionBox(panelX + 132, panelY + 35, 52, 16, modes, modeIndex, i -> setGrindMode(MODE_ORDER[i]));
+		List<Component> passes = new ArrayList<>();
+		for (String key : PASS_KEYS) {
+			passes.add(Component.translatable("craftings_control.grind.pass." + key));
+		}
+		passBox = new OptionBox(panelX + 60, panelY + 56, 36, 14, passes, grindPass, i -> grindPass = i);
+	}
+
+	private void drawGrindControls(GuiGraphicsExtractor g, int mx, int my) {
+		for (int i = 0; i < 2; i++) {
+			boolean fixed = i == 0 && grindMode == CustomRecipe.GRIND_REPAIR;
+			boolean hover = Ui.in(mx, my, checkX(), checkY(i), 12, 12);
+			Ui.checkbox(g, checkX(), checkY(i), i == 0 ? topConsumed() : consumeBottom, fixed, hover);
+			if (hover) {
+				g.setTooltipForNextFrame(this.font, Component.translatable(fixed ? "craftings_control.grind.consume.fixed"
+						: "craftings_control.grind.consume"), mx, my);
+			}
+		}
+		if (modeBox != null) {
+			modeBox.renderBox(g, this.font, mx, my);
+			if (modeBox.over(mx, my) && !modeBox.isOpen()) {
+				g.setTooltipForNextFrame(this.font,
+						Component.translatable("craftings_control.grind.mode." + MODE_KEYS[Arrays.stream(MODE_ORDER).boxed().toList().indexOf(grindMode)] + ".tip"),
+						mx, my);
+			}
+		}
+		if (passBox != null && grindMode == CustomRecipe.GRIND_DISENCHANT) {
+			passBox.renderBox(g, this.font, mx, my);
+			if (passBox.over(mx, my) && !passBox.isOpen()) {
+				g.setTooltipForNextFrame(this.font, Component.translatable("craftings_control.grind.pass.tip"), mx, my);
+			}
+		}
+	}
+
+	/** Clique nos controles da pedra de amolar; {@code true} se foi consumido. */
+	private boolean grindClick(double mx, double my, boolean left) {
+		if (!grind() || modeBox == null || passBox == null) {
+			return false;
+		}
+		boolean passVisible = grindMode == CustomRecipe.GRIND_DISENCHANT;
+		if (modeBox.isOpen()) {
+			return modeBox.click(mx, my);
+		}
+		if (passBox.isOpen()) {
+			return passBox.click(mx, my);
+		}
+		if (modeBox.click(mx, my) || (passVisible && passBox.click(mx, my))) {
+			return true;
+		}
+		if (left) {
+			for (int i = 0; i < 2; i++) {
+				if (Ui.in(mx, my, checkX(), checkY(i), 12, 12)) {
+					if (i == 0 && grindMode != CustomRecipe.GRIND_REPAIR) {
+						consumeTop = !consumeTop;
+					} else if (i == 1) {
+						consumeBottom = !consumeBottom;
+					}
+					return true;
+				}
+			}
+		}
+		return false;
 	}
 
 	// ---------------------------------------------------------------- init / layout
@@ -193,6 +360,7 @@ public class RecipeEditorScreen extends Screen {
 		}
 		addRenderableWidget(backButton);
 
+		createGrindWidgets();
 		timeBox = null;
 		if (station.cooking()) {
 			timeBox = new EditBox(this.font, panelX + 34, panelY + 52, 40, 16, Component.translatable("craftings_control.editor.cook_time"));
@@ -230,6 +398,7 @@ public class RecipeEditorScreen extends Screen {
 		return switch (station) {
 			case CRAFTING -> 188;
 			case SMITHING -> 168;
+			case GRINDSTONE -> 192;
 			default -> 124;
 		};
 	}
@@ -238,7 +407,7 @@ public class RecipeEditorScreen extends Screen {
 		return switch (station) {
 			case CRAFTING -> 84;
 			case SMITHING -> 66;
-			case GRINDSTONE -> 70;
+			case GRINDSTONE -> 76;
 			default -> 78;
 		};
 	}
@@ -250,20 +419,21 @@ public class RecipeEditorScreen extends Screen {
 		return panelX + switch (station) {
 			case CRAFTING -> 14 + (i % 3) * 18;
 			case SMITHING -> 12 + i * 22;
+			case GRINDSTONE -> 36;
 			default -> 16;
 		};
 	}
 	private int slotY(int i) {
 		return panelY + switch (station) {
 			case CRAFTING -> 17 + (i / 3) * 18;
-			case GRINDSTONE -> 14 + i * 24;
+			case GRINDSTONE -> 22 + i * 24;
 			default -> 22;
 		};
 	}
-	private int resultX() { return panelX + panelW() - edge() - 26; }
-	private int resultY() { return panelY + (station == Station.CRAFTING ? 31 : station == Station.GRINDSTONE ? 22 : 18); }
-	private int arrowX() { return panelX + (station == Station.CRAFTING ? 97 : station == Station.SMITHING ? 90 : 47); }
-	private int arrowY() { return panelY + (station == Station.CRAFTING ? 37 : station == Station.GRINDSTONE ? 28 : 24); }
+	private int resultX() { return panelX + (grind() ? 100 : panelW() - edge() - 26); }
+	private int resultY() { return panelY + (station == Station.CRAFTING ? 31 : station == Station.GRINDSTONE ? 30 : 18); }
+	private int arrowX() { return panelX + (station == Station.CRAFTING ? 97 : station == Station.SMITHING ? 90 : station == Station.GRINDSTONE ? 66 : 47); }
+	private int arrowY() { return panelY + (station == Station.CRAFTING ? 37 : station == Station.GRINDSTONE ? 36 : 24); }
 	private int tableBtnX() { return listX + listW - 20; }
 	private int listBtnX() { return tableBtnX() - 22; }
 
@@ -292,11 +462,14 @@ public class RecipeEditorScreen extends Screen {
 
 	/** Tem o minimo de ingredientes para a receita existir neste bloco. */
 	private boolean inputsReady() {
+		if (grind()) {
+			return CustomRecipe.grindReady(grindMode, Arrays.asList(cells));
+		}
 		return station.hasRequiredInput(Arrays.asList(cells));
 	}
 
 	private boolean hasAnything() {
-		return hasGridItem() || !resultId.isEmpty();
+		return hasGridItem() || !shownResult().isEmpty();
 	}
 
 	private ItemStack iconFor(String id) {
@@ -312,10 +485,18 @@ public class RecipeEditorScreen extends Screen {
 		Arrays.fill(cells, "");
 		resultId = "";
 		resultCount = 0;
+		forceCells();
 	}
 
 	/** Com um item selecionado coloca; sem nada no mouse, remove o item do quadrado. */
 	private void placeCell(int i) {
+		if (lockedCell(i)) {
+			return;
+		}
+		if (held != null && grind() && grindMode == CustomRecipe.GRIND_REPAIR && i == 0 && !isDurable(held.id())) {
+			say("craftings_control.status.durable_only");
+			return;
+		}
 		if (held == null) {
 			cells[i] = "";
 			return;
@@ -324,6 +505,9 @@ public class RecipeEditorScreen extends Screen {
 	}
 
 	private void removeCell(int i) {
+		if (lockedCell(i)) {
+			return;
+		}
 		cells[i] = "";
 	}
 
@@ -332,6 +516,9 @@ public class RecipeEditorScreen extends Screen {
 	}
 
 	private void incrementResult() {
+		if (autoResult()) {
+			return;
+		}
 		String target;
 		if (held != null) {
 			if (held.tag()) {
@@ -354,7 +541,7 @@ public class RecipeEditorScreen extends Screen {
 	}
 
 	private void decrementResult() {
-		if (resultId.isEmpty()) {
+		if (autoResult() || resultId.isEmpty()) {
 			return;
 		}
 		resultCount--;
@@ -390,7 +577,7 @@ public class RecipeEditorScreen extends Screen {
 	}
 
 	private boolean canPressSave() {
-		return inputsReady() && !resultId.isEmpty() && ClientState.canSave();
+		return inputsReady() && !shownResult().isEmpty() && ClientState.canSave();
 	}
 
 	// ---------------------------------------------------------------- dialogo de nome
@@ -435,7 +622,8 @@ public class RecipeEditorScreen extends Screen {
 		}
 		String unlock = shownUnlock();
 		String overrides = editing != null ? editing.replaces() : "";
-		CustomRecipe recipe = new CustomRecipe(name, id, shapeless, List.of(cells), resultId, resultCount, unlock, overrides,
+		forceCells();
+		CustomRecipe recipe = new CustomRecipe(name, id, shapeless, List.of(cells), shownResult(), shownCount(), unlock, overrides,
 				station, cookTicks());
 		String replaces = editing != null && stored && !editing.id().equals(id) ? editing.id() : "";
 		ClientState.save(recipe, replaces);
@@ -481,6 +669,9 @@ public class RecipeEditorScreen extends Screen {
 
 	/** Tempo de cozimento em ticks a partir do campo (o padrao do bloco se estiver vazio ou invalido); 0 se nao cozinha. */
 	private int cookTicks() {
+		if (grind()) {
+			return CustomRecipe.grindOptions(grindMode, grindPass, topConsumed(), consumeBottom);
+		}
 		if (!station.cooking()) {
 			return 0;
 		}
@@ -497,7 +688,7 @@ public class RecipeEditorScreen extends Screen {
 	 * ganha " (n)" com n = quantidade de receitas existentes + 1 (a segunda e "(2)").
 	 */
 	private String autoName() {
-		String base = index.labelFor(resultId);
+		String base = index.labelFor(shownResult());
 		int existing = 0;
 		for (ClientState.Entry e : ClientState.all()) {
 			String name = e.source().equals("mod") && !e.preset() ? stripNumber(e.recipe().name()) : index.labelFor(e.recipe().result());
@@ -647,7 +838,7 @@ public class RecipeEditorScreen extends Screen {
 
 		super.extractRenderState(g, mouseX, mouseY, delta);
 
-		boolean locked = dialogOpen || pickingMain || (picker != null && picker.isOpen());
+		boolean locked = dialogOpen || pickingMain || (picker != null && picker.isOpen()) || optionOpen();
 		int mx = locked ? -10000 : mouseX;
 		int my = locked ? -10000 : mouseY;
 
@@ -664,6 +855,12 @@ public class RecipeEditorScreen extends Screen {
 			picker.render(g, this.font, mouseX, mouseY);
 		}
 
+		if (modeBox != null && !dialogOpen && !pickingMain) {
+			modeBox.renderList(g, this.font, mouseX, mouseY);
+		}
+		if (passBox != null && grindMode == CustomRecipe.GRIND_DISENCHANT && !dialogOpen && !pickingMain) {
+			passBox.renderList(g, this.font, mouseX, mouseY);
+		}
 		if (!locked && held != null) {
 			g.fakeItem(held.icon(), mouseX - 8, mouseY - 8);
 		}
@@ -737,15 +934,21 @@ public class RecipeEditorScreen extends Screen {
 		int rx = resultX();
 		int ry = resultY();
 		Ui.slot(g, rx, ry, 26);
-		if (!resultId.isEmpty()) {
-			ItemStack icon = iconFor(resultId);
+		String shown = shownResult();
+		if (!shown.isEmpty()) {
+			ItemStack icon = iconFor(shown);
 			g.fakeItem(icon, rx + 5, ry + 5);
-			g.itemDecorations(this.font, icon, rx + 5, ry + 5, resultCount > 1 ? String.valueOf(resultCount) : null);
+			g.itemDecorations(this.font, icon, rx + 5, ry + 5, shownCount() > 1 ? String.valueOf(shownCount()) : null);
+		}
+		if (autoResult()) {
+			g.fill(rx + 1, ry + 1, rx + 25, ry + 25, 0x50000000); // resultado automatico: escurecido, nao se edita
 		}
 		if (Ui.in(mx, my, rx, ry, 26, 26)) {
-			g.fill(rx + 1, ry + 1, rx + 25, ry + 25, 0x60FFFFFF);
-			if (!resultId.isEmpty()) {
-				g.setTooltipForNextFrame(this.font, Component.literal(resultCount + "x " + index.labelFor(resultId)), mx, my);
+			if (!autoResult()) {
+				g.fill(rx + 1, ry + 1, rx + 25, ry + 25, 0x60FFFFFF);
+			}
+			if (!shown.isEmpty()) {
+				g.setTooltipForNextFrame(this.font, Component.literal(shownCount() + "x " + index.labelFor(shown)), mx, my);
 			}
 		}
 		if (zone == Zone.GRID && gridSel == 9 && !dialogOpen) {
@@ -758,6 +961,9 @@ public class RecipeEditorScreen extends Screen {
 			if (Ui.in(mx, my, timeBox.getX(), timeBox.getY(), timeBox.getWidth(), timeBox.getHeight())) {
 				g.setTooltipForNextFrame(this.font, Component.translatable("craftings_control.editor.cook_time"), mx, my);
 			}
+		}
+		if (grind()) {
+			drawGrindControls(g, mx, my);
 		}
 		if (station != Station.CRAFTING) {
 			return;
@@ -1026,6 +1232,9 @@ public class RecipeEditorScreen extends Screen {
 		double my = event.y();
 		int button = event.button();
 
+		if (grindClick(mx, my, button == GLFW.GLFW_MOUSE_BUTTON_LEFT)) {
+			return true;
+		}
 		if (picker != null && picker.click(mx, my)) {
 			return true;
 		}

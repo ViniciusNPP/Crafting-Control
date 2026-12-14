@@ -1,4 +1,4 @@
-# Craftings control (Fabric, Minecraft 26.2) — v1.3.1
+# Craftings control (Fabric, Minecraft 26.2) — v1.3.2
 
 Crie e edite receitas da **mesa de trabalho** dentro do jogo, com uma interface visual, sem datapacks e **sem `/reload`**.
 
@@ -81,3 +81,15 @@ Geradas automaticamente a partir dos itens registrados (vanilla e mods que sigam
 ## 1.3.1
 - **Recipes list**: o botão do bloco não some mais quando a lista do bloco escolhido está vazia (ex.: depois de apagar a última receita da grindstone).
 - **Grindstone**: receitas do mod aceitam mais de 1 unidade em cada quadrado e gastam só 1 de cada item por vez (o resto fica nos quadrados; shift+clique no resultado repete). Sem receita do mod, o comportamento do jogo (1 por quadrado) continua igual.
+
+## 1.3.2
+- **Pré-prontas novas**:
+  - `raw_blocks`: bloco de ferro/cobre/ouro bruto → 9 lingotes na fornalha e na blast furnace, levando 9x o tempo do minério bruto.
+  - `melt_ingots`: machado, picareta, pá, espada, enxada e lança de ferro/ouro/cobre rendem 1 lingote; bota e capacete 2; calça e armaduras de cavalo e nautilus 3; peitoral 4 (fornalha e blast furnace). Substitui as pepitas do jogo; a armadura de nautilus (que o jogo não derrete) ganha a receita do zero.
+  - `horse_armor` / `nautilus_armor`: armaduras de cavalo (`I I / III / I I`) e de nautilus (`__I / III / III`) de ferro, ouro e cobre, se o jogo não tiver receita para elas.
+  - `logs_chest` (8 toras em anel → 4 baús) e `logs_sticks` (2 toras em coluna → 16 gravetos), com a tag `#minecraft:logs`.
+  - Grindstone, `grindstone_disenchant`: item encantado + livro → livro encantado com os encantamentos; o item perde os encantamentos e não é gasto, só o livro.
+- **Grindstone no editor**: container maior; caixa seletora de consumir à esquerda de cada quadrado; campo expansor do modo à direita do resultado (repair, disenchant, craft); no desencantar, campo expansor sob a seta (all, top, down).
+  - **repair**: o quadrado de cima só aceita itens com durabilidade (`#minecraft:enchantable/durability`); o resultado é o item de cima reparado e o item de cima é sempre levado.
+  - **disenchant**: o de baixo é sempre um livro; o de cima é qualquer item encantado (vazio = qualquer). Maldições não passam para o livro. "top"/"down" seguem a ordem da lista de encantamentos do tooltip.
+  - **craft**: qualquer item nos quadrados e qualquer resultado. Receitas da grindstone da versão anterior continuam valendo como craft que gasta os dois itens.

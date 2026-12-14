@@ -1,30 +1,67 @@
 package com.craftingscontrol.recipe;
 
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
+
+import it.unimi.dsi.fastutil.objects.Object2IntMap;
 
 import org.jspecify.annotations.Nullable;
 
+import net.minecraft.core.Holder;
+import net.minecraft.core.HolderLookup;
 import net.minecraft.core.registries.BuiltInRegistries;
-import net.minecraft.world.Container;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.Identifier;
 import net.minecraft.tags.TagKey;
+import net.minecraft.world.Container;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.item.enchantment.Enchantment;
+import net.minecraft.world.item.enchantment.EnchantmentHelper;
 
 /**
  * Receitas da pedra de amolar. O jogo nao tem receitas para ela (reparar e desencantar sao codigo fixo),
  * entao estas ficam so no mod e o {@code GrindstoneMenuMixin} as consulta antes do comportamento normal.
- * Quadrado 0 e 1 aceitam os ingredientes em qualquer ordem; com um so ingrediente o outro quadrado fica vazio.
+ *
+ * <p>Tres modos (ver {@link CustomRecipe#grindMode()}): livre (craft), reparar o item de cima gastando o de baixo,
+ * e desencantar (item encantado + livro = livro encantado). Os dois quadrados valem em qualquer ordem; cada
+ * ingrediente so e gasto se a receita mandar.
  */
 public final class GrindstoneRecipes {
+	public static final String DISENCHANT_RULE = "grindstone_disenchant";
+	/** Id da receita embutida de desencantar (aparece na lista como pre-pronta). */
+	public static final String DISENCHANT_ID = "craftings_control:preset/grindstone/enchanted_book";
+
+	private static final TagKey<Enchantment> CURSE = TagKey.create(Registries.ENCHANTMENT, Identifier.withDefaultNamespace("curse"));
+	private static final TagKey<Enchantment> TOOLTIP_ORDER = TagKey.create(Registries.ENCHANTMENT,
+			Identifier.withDefaultNamespace("tooltip_order"));
+
 	private static volatile List<CustomRecipe> recipes = List.of();
 
 	private GrindstoneRecipes() {
 	}
 
+	/** Receita pre-pronta que existe so no codigo (nao e uma receita do jogo). */
+	public record Builtin(String origin, String rule, CustomRecipe recipe) {
+	}
+
+	public static List<Builtin> builtins() {
+		// livro encantado com os encantamentos do item; o item perde os encantamentos mas nao e gasto, so o livro
+		CustomRecipe disenchant = new CustomRecipe("", CustomRecipe.makeId(DISENCHANT_ID.replace(':', '_')), false,
+				List.of("", "minecraft:book"), "minecraft:enchanted_book", 1, "minecraft:book", "", Station.GRINDSTONE,
+				CustomRecipe.grindOptions(CustomRecipe.GRIND_DISENCHANT, CustomRecipe.PASS_ALL, false, true));
+		return List.of(new Builtin(DISENCHANT_ID, DISENCHANT_RULE, disenchant));
+	}
+
 	public static void set(List<CustomRecipe> list) {
 		recipes = List.copyOf(list);
+	}
+
+	public static boolean isEmpty() {
+		return recipes.isEmpty();
 	}
 
 	/** O item serve de ingrediente de alguma receita? (deixa colocar nos quadrados da pedra de amolar) */
@@ -37,66 +74,150 @@ public final class GrindstoneRecipes {
 		return false;
 	}
 
-	/** Resultado da primeira receita que combina com os dois quadrados, ou {@code null} para seguir o comportamento normal. */
-	public static @Nullable ItemStack find(ItemStack input, ItemStack additional) {
-		if (recipes.isEmpty() || (input.isEmpty() && additional.isEmpty())) {
+	// ------------------------------------------------------------------ busca
+
+	/** O que sai e o que sobra em cada quadrado depois de pegar o resultado. */
+	public record Match(ItemStack result, ItemStack keep0, ItemStack keep1) {
+	}
+
+	private record Out(ItemStack result, ItemStack keepTop, ItemStack keepBottom) {
+	}
+
+	private record Last(ItemStack a, ItemStack b, @Nullable Match match) {
+	}
+
+	private static final ThreadLocal<Last> LAST = new ThreadLocal<>();
+	private static final ThreadLocal<ItemStack> PENDING_SECOND = new ThreadLocal<>();
+
+	/** {@link #find} guardando o resultado, para o que sobra ao pegar o item ser exatamente o que foi mostrado. */
+	public static @Nullable Match compute(ItemStack s0, ItemStack s1, @Nullable HolderLookup.Provider registries) {
+		Match match = find(s0, s1, registries);
+		LAST.set(new Last(s0, s1, match));
+		return match;
+	}
+
+	public static @Nullable Match find(ItemStack s0, ItemStack s1, @Nullable HolderLookup.Provider registries) {
+		if (recipes.isEmpty() || (s0.isEmpty() && s1.isEmpty())) {
 			return null;
 		}
 		for (CustomRecipe r : recipes) {
-			String a = r.cells().get(0);
-			String b = r.cells().get(1);
-			if (a.isEmpty()) {
-				a = b;
-				b = "";
-			}
-			if (a.isEmpty()) {
-				continue;
-			}
-			boolean ok;
-			if (b.isEmpty()) {
-				ok = (matches(a, input) && additional.isEmpty()) || (matches(a, additional) && input.isEmpty());
-			} else {
-				ok = (matches(a, input) && matches(b, additional)) || (matches(b, input) && matches(a, additional));
-			}
-			if (ok) {
-				Identifier id = Identifier.tryParse(r.result());
-				Item item = id == null ? null : BuiltInRegistries.ITEM.getOptional(id).orElse(null);
-				if (item == null) {
-					continue;
+			for (int swap = 0; swap < 2; swap++) {
+				ItemStack top = swap == 0 ? s0 : s1; // quem faz o papel do quadrado de cima da receita
+				ItemStack bottom = swap == 0 ? s1 : s0;
+				Out out = switch (r.grindMode()) {
+					case CustomRecipe.GRIND_REPAIR -> repair(r, top, bottom);
+					case CustomRecipe.GRIND_DISENCHANT -> disenchant(r, top, bottom, registries);
+					default -> craft(r, top, bottom);
+				};
+				if (out != null) {
+					return swap == 0 ? new Match(out.result(), out.keepTop(), out.keepBottom())
+							: new Match(out.result(), out.keepBottom(), out.keepTop());
 				}
-				ItemStack out = new ItemStack(item);
-				out.setCount(Math.min(r.count(), out.getMaxStackSize()));
-				return out;
 			}
 		}
 		return null;
 	}
 
-	private static @Nullable ItemStack pendingSecond;
+	private static @Nullable Out craft(CustomRecipe r, ItemStack top, ItemStack bottom) {
+		if (!fits(r.cells().get(0), top) || !fits(r.cells().get(1), bottom)) {
+			return null;
+		}
+		Identifier id = Identifier.tryParse(r.result());
+		Item item = id == null ? null : BuiltInRegistries.ITEM.getOptional(id).orElse(null);
+		if (item == null) {
+			return null;
+		}
+		ItemStack result = new ItemStack(item);
+		result.setCount(Math.min(r.count(), result.getMaxStackSize()));
+		return new Out(result, keep(top, r.consumesTop()), keep(bottom, r.consumesBottom()));
+	}
 
-	private static ItemStack leftover(ItemStack stack) {
+	/** Repara o item de cima por completo; ele sempre sai do quadrado (o resultado e ele mesmo reparado). */
+	private static @Nullable Out repair(CustomRecipe r, ItemStack top, ItemStack bottom) {
+		if (!matches(r.cells().get(0), top) || !top.isDamaged() || !matches(r.cells().get(1), bottom)) {
+			return null;
+		}
+		ItemStack result = top.copy();
+		result.setDamageValue(0);
+		return new Out(result, ItemStack.EMPTY, keep(bottom, r.consumesBottom()));
+	}
+
+	/** Passa os encantamentos (sem as maldicoes) do item para um livro encantado; o item perde o que passou. */
+	private static @Nullable Out disenchant(CustomRecipe r, ItemStack top, ItemStack bottom, @Nullable HolderLookup.Provider registries) {
+		String book = r.cells().get(1).isEmpty() ? "minecraft:book" : r.cells().get(1);
+		String wanted = r.cells().get(0);
+		if (top.isEmpty() || top.getCount() != 1 || top.is(Items.ENCHANTED_BOOK) || !matches(book, bottom)
+				|| (!wanted.isEmpty() && !matches(wanted, top)) || !EnchantmentHelper.hasAnyEnchantments(top)) {
+			return null;
+		}
+		Map<Holder<Enchantment>, Integer> found = new LinkedHashMap<>();
+		for (Object2IntMap.Entry<Holder<Enchantment>> entry : EnchantmentHelper.getEnchantmentsForCrafting(top).entrySet()) {
+			if (!entry.getKey().is(CURSE)) {
+				found.put(entry.getKey(), entry.getIntValue());
+			}
+		}
+		if (found.isEmpty()) {
+			return null;
+		}
+		// ordem da lista que o jogo mostra no tooltip (tag tooltip_order primeiro); sem registro, a ordem do item
+		List<Holder<Enchantment>> ordered = new ArrayList<>();
+		if (registries != null) {
+			registries.lookupOrThrow(Registries.ENCHANTMENT).get(TOOLTIP_ORDER).ifPresent(set -> set.forEach(h -> {
+				if (found.containsKey(h) && !ordered.contains(h)) {
+					ordered.add(h);
+				}
+			}));
+		}
+		for (Holder<Enchantment> h : found.keySet()) {
+			if (!ordered.contains(h)) {
+				ordered.add(h);
+			}
+		}
+		Map<Holder<Enchantment>, Integer> picked = new LinkedHashMap<>();
+		switch (r.grindPass()) {
+			case CustomRecipe.PASS_TOP -> picked.put(ordered.get(0), found.get(ordered.get(0)));
+			case CustomRecipe.PASS_DOWN -> picked.put(ordered.get(ordered.size() - 1), found.get(ordered.get(ordered.size() - 1)));
+			default -> ordered.forEach(h -> picked.put(h, found.get(h)));
+		}
+		ItemStack result = new ItemStack(Items.ENCHANTED_BOOK);
+		EnchantmentHelper.updateEnchantments(result, m -> picked.forEach((h, level) -> m.upgrade(h, level)));
+		ItemStack stripped = top.copy();
+		EnchantmentHelper.updateEnchantments(stripped, m -> m.removeIf(picked::containsKey));
+		return new Out(result, r.consumesTop() ? ItemStack.EMPTY : stripped, keep(bottom, r.consumesBottom()));
+	}
+
+	private static ItemStack keep(ItemStack stack, boolean consume) {
+		if (!consume) {
+			return stack.copy();
+		}
 		return stack.getCount() > 1 ? stack.copyWithCount(stack.getCount() - 1) : ItemStack.EMPTY;
 	}
 
 	/**
-	 * Ao pegar o resultado, o jogo esvazia os dois quadrados. Numa receita do mod so 1 unidade de cada item e
-	 * gasta; o resto fica. Chamado no lugar de {@code setItem(slot, vazio)} (primeiro o quadrado 0, depois o 1).
+	 * Ao pegar o resultado, o jogo esvazia os dois quadrados. Aqui o que a receita manda ficar volta para eles.
+	 * Chamado no lugar de {@code setItem(slot, vazio)} (primeiro o quadrado 0, depois o 1).
 	 */
-	public static synchronized ItemStack afterTake(Container container, int slot, ItemStack fallback) {
+	public static ItemStack afterTake(Container container, int slot, ItemStack fallback) {
 		if (slot == 0) {
 			ItemStack a = container.getItem(0);
 			ItemStack b = container.getItem(1);
-			if (find(a, b) != null) {
-				pendingSecond = leftover(b);
-				return leftover(a);
+			Last last = LAST.get();
+			Match match = last != null && last.a() == a && last.b() == b ? last.match() : find(a, b, null);
+			if (match != null) {
+				PENDING_SECOND.set(match.keep1());
+				return match.keep0();
 			}
-			pendingSecond = null;
-		} else if (slot == 1 && pendingSecond != null) {
-			ItemStack rest = pendingSecond;
-			pendingSecond = null;
+			PENDING_SECOND.remove();
+		} else if (slot == 1 && PENDING_SECOND.get() != null) {
+			ItemStack rest = PENDING_SECOND.get();
+			PENDING_SECOND.remove();
 			return rest;
 		}
 		return fallback;
+	}
+
+	private static boolean fits(String cell, ItemStack stack) {
+		return cell.isEmpty() ? stack.isEmpty() : matches(cell, stack);
 	}
 
 	private static boolean matches(String cell, ItemStack stack) {

@@ -67,5 +67,18 @@
   "craftings_control.station.campfire": "Campfire / Soul campfire",
   "craftings_control.station.grindstone": "Grindstone",
   "craftings_control.station.smithing": "Smithing table",
-  "craftings_control.editor.cook_time": "Cooking time (seconds)"
+  "craftings_control.editor.cook_time": "Cooking time (seconds)",
+  "craftings_control.grind.mode.repair": "Repair",
+  "craftings_control.grind.mode.disenchant": "Disenchant",
+  "craftings_control.grind.mode.craft": "Craft",
+  "craftings_control.grind.mode.repair.tip": "Repair: fully repairs the top item (only items with durability) using the bottom item.",
+  "craftings_control.grind.mode.disenchant.tip": "Disenchant: the top item (any enchanted item) and a book give an enchanted book with its enchantments (curses stay).",
+  "craftings_control.grind.mode.craft.tip": "Craft: any items in the squares and any item as the result.",
+  "craftings_control.grind.pass.all": "all",
+  "craftings_control.grind.pass.top": "top",
+  "craftings_control.grind.pass.down": "down",
+  "craftings_control.grind.pass.tip": "Which enchantments go to the book: all, only the top one of the list or only the bottom one.",
+  "craftings_control.grind.consume": "Consume this item",
+  "craftings_control.grind.consume.fixed": "Repair always takes the top item",
+  "craftings_control.status.durable_only": "Only items with durability here"
 }

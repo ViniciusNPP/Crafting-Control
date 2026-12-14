@@ -127,8 +127,6 @@ public final class RecipeApplier {
 			}
 		}
 
-		GrindstoneRecipes.set(grindstone);
-
 		// Receitas pre-prontas (geradas a partir dos itens registrados). As que o jogador substituiu nao entram.
 		Presets.Result generated = Presets.generate(registries, pristine, new HashSet<>(replaced));
 		List<RecipeHolder<?>> allPresets = new ArrayList<>();
@@ -143,6 +141,18 @@ public final class RecipeApplier {
 				newActive.add(new Active(gen.holder(), gen.unlock()));
 			}
 		}
+		// receitas embutidas da pedra de amolar (nao sao receitas do jogo, entao nao passam pelo gerador)
+		for (GrindstoneRecipes.Builtin builtin : GrindstoneRecipes.builtins()) {
+			if (replaced.contains(builtin.origin())) {
+				continue;
+			}
+			if (Presets.isRecipeEnabled(builtin.rule(), builtin.origin())) {
+				grindstone.add(builtin.recipe());
+			} else {
+				disabled.add(builtin.origin());
+			}
+		}
+		GrindstoneRecipes.set(grindstone);
 		replaced.addAll(generated.replaced());
 		presets = List.copyOf(allPresets);
 		disabledPresets = Set.copyOf(disabled);

@@ -50,9 +50,14 @@ public final class RecipeBuilder {
 		if (!r.hasIngredient()) {
 			return "faltam ingredientes";
 		}
+		boolean grind = r.station() == Station.GRINDSTONE;
+		if (grind && r.grindMode() == CustomRecipe.GRIND_DISENCHANT && !r.cells().get(1).equals("minecraft:book")) {
+			return "o item de baixo precisa ser um livro";
+		}
 		Identifier resultId = Identifier.tryParse(r.result());
 		Optional<Item> resultItem = resultId == null ? Optional.empty() : BuiltInRegistries.ITEM.getOptional(resultId);
-		if (resultItem.isEmpty() || r.result().equals("minecraft:air")) {
+		// reparar e desencantar nao tem resultado escolhido: ele sai do que esta nos quadrados
+		if ((!grind || r.grindMode() == CustomRecipe.GRIND_CRAFT) && (resultItem.isEmpty() || r.result().equals("minecraft:air"))) {
 			return "item de resultado desconhecido: " + r.result();
 		}
 		for (String cell : r.cells()) {

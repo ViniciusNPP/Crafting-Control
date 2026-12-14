@@ -35,7 +35,7 @@ public record CustomRecipe(String name, String id, boolean shapeless, List<Strin
 		replaces = replaces == null ? "" : replaces.trim();
 		id = id == null || id.isBlank() ? makeId(name) : id;
 		station = station == null ? Station.CRAFTING : station;
-		time = station.cooking() ? Math.max(0, time) : 0;
+		time = station.cooking() || station == Station.GRINDSTONE ? Math.max(0, time) : 0;
 		shapeless = shapeless && station == Station.CRAFTING;
 	}
 
@@ -48,6 +48,44 @@ public record CustomRecipe(String name, String id, boolean shapeless, List<Strin
 	/** Construtor de conveniencia (sem item principal e sem substituir receita existente). */
 	public CustomRecipe(String name, String id, boolean shapeless, List<String> cells, String result, int count) {
 		this(name, id, shapeless, cells, result, count, "", "");
+	}
+
+	// ---- opcoes da pedra de amolar (guardadas no campo "time"; 0 = receita livre que gasta os dois itens)
+	public static final int GRIND_CRAFT = 0;
+	public static final int GRIND_REPAIR = 1;
+	public static final int GRIND_DISENCHANT = 2;
+	public static final int PASS_ALL = 0;
+	public static final int PASS_TOP = 1;
+	public static final int PASS_DOWN = 2;
+
+	public static int grindOptions(int mode, int pass, boolean consumeTop, boolean consumeBottom) {
+		return (mode & 3) | ((pass & 3) << 2) | (consumeTop ? 0 : 16) | (consumeBottom ? 0 : 32);
+	}
+
+	public int grindMode() {
+		return time & 3;
+	}
+
+	/** Quais encantamentos o desencantar passa para o livro: todos, o do topo ou o de baixo da lista. */
+	public int grindPass() {
+		return (time >> 2) & 3;
+	}
+
+	public boolean consumesTop() {
+		return (time & 16) == 0;
+	}
+
+	public boolean consumesBottom() {
+		return (time & 32) == 0;
+	}
+
+	/** Receita da pedra de amolar com o minimo para existir, conforme o modo. */
+	public static boolean grindReady(int mode, List<String> cells) {
+		return switch (mode) {
+			case GRIND_REPAIR -> !cells.get(0).isEmpty() && !cells.get(1).isEmpty();
+			case GRIND_DISENCHANT -> true;
+			default -> !cells.get(0).isEmpty() || !cells.get(1).isEmpty();
+		};
 	}
 
 	/** Tempo de cozimento efetivo em ticks (o padrao do bloco quando nao foi definido). */
@@ -90,6 +128,9 @@ public record CustomRecipe(String name, String id, boolean shapeless, List<Strin
 	}
 
 	public boolean hasIngredient() {
+		if (station == Station.GRINDSTONE) {
+			return grindReady(grindMode(), cells);
+		}
 		return station.hasRequiredInput(cells);
 	}
 
