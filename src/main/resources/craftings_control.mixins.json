@@ -5,6 +5,7 @@
 	"mixins": [
 		"CrafterBlockMixin",
 		"GrindstoneMenuMixin",
+		"GrindstoneResultSlotMixin",
 		"GrindstoneSlotMixin",
 		"RecipeManagerAccessor",
 		"ResultSlotMixin"

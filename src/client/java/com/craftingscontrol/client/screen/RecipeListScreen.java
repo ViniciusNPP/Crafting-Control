@@ -228,11 +228,13 @@ public class RecipeListScreen extends Screen {
 		if (ClientState.inWorld() && !ClientState.serverHasMod()) {
 			g.centeredText(this.font, Component.translatable("craftings_control.reason.server_without_mod"),
 					this.width / 2, listY + listH / 2 - 4, 0xFFFF5555);
+			renderPicker(g, realX, realY);
 			return;
 		}
 		if (list.isEmpty()) {
 			g.centeredText(this.font, Component.translatable("craftings_control.list.empty"),
 					this.width / 2, listY + listH / 2 - 4, 0xFFAAAAAA);
+			renderPicker(g, realX, realY);
 			return;
 		}
 
@@ -331,8 +333,13 @@ public class RecipeListScreen extends Screen {
 		if (tooltip != null && !pickerOpen) {
 			g.setTooltipForNextFrame(this.font, tooltip, mouseX, mouseY);
 		}
+		renderPicker(g, realX, realY);
+	}
+
+	/** O seletor de bloco e desenhado mesmo com a lista vazia, para sempre dar para trocar de bloco. */
+	private void renderPicker(GuiGraphicsExtractor g, int mx, int my) {
 		if (picker != null) {
-			picker.render(g, this.font, realX, realY);
+			picker.render(g, this.font, mx, my);
 		}
 	}
 

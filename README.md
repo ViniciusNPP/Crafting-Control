@@ -1,4 +1,4 @@
-# Craftings control (Fabric, Minecraft 26.2) — v1.3.0
+# Craftings control (Fabric, Minecraft 26.2) — v1.3.1
 
 Crie e edite receitas da **mesa de trabalho** dentro do jogo, com uma interface visual, sem datapacks e **sem `/reload`**.
 
@@ -77,3 +77,7 @@ Geradas automaticamente a partir dos itens registrados (vanilla e mods que sigam
 - **Pré-prontas `split_cooking`**: receitas de fornalha/blast/smoker/fogueira com vários itens (ex.: ferramentas que viram pepita) viram uma receita por item, editáveis.
 - **Editor**: campo de tempo agora tem fundo preto e borda cinza; a mensagem de erro aparece acima do painel.
 - Pendente: fletching table (1.4.0).
+
+## 1.3.1
+- **Recipes list**: o botão do bloco não some mais quando a lista do bloco escolhido está vazia (ex.: depois de apagar a última receita da grindstone).
+- **Grindstone**: receitas do mod aceitam mais de 1 unidade em cada quadrado e gastam só 1 de cada item por vez (o resto fica nos quadrados; shift+clique no resultado repete). Sem receita do mod, o comportamento do jogo (1 por quadrado) continua igual.

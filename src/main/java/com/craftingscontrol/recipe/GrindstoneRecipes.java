@@ -5,6 +5,7 @@ import java.util.List;
 import org.jspecify.annotations.Nullable;
 
 import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.world.Container;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.Identifier;
 import net.minecraft.tags.TagKey;
@@ -38,7 +39,7 @@ public final class GrindstoneRecipes {
 
 	/** Resultado da primeira receita que combina com os dois quadrados, ou {@code null} para seguir o comportamento normal. */
 	public static @Nullable ItemStack find(ItemStack input, ItemStack additional) {
-		if (recipes.isEmpty() || input.getCount() > 1 || additional.getCount() > 1 || (input.isEmpty() && additional.isEmpty())) {
+		if (recipes.isEmpty() || (input.isEmpty() && additional.isEmpty())) {
 			return null;
 		}
 		for (CustomRecipe r : recipes) {
@@ -69,6 +70,33 @@ public final class GrindstoneRecipes {
 			}
 		}
 		return null;
+	}
+
+	private static @Nullable ItemStack pendingSecond;
+
+	private static ItemStack leftover(ItemStack stack) {
+		return stack.getCount() > 1 ? stack.copyWithCount(stack.getCount() - 1) : ItemStack.EMPTY;
+	}
+
+	/**
+	 * Ao pegar o resultado, o jogo esvazia os dois quadrados. Numa receita do mod so 1 unidade de cada item e
+	 * gasta; o resto fica. Chamado no lugar de {@code setItem(slot, vazio)} (primeiro o quadrado 0, depois o 1).
+	 */
+	public static synchronized ItemStack afterTake(Container container, int slot, ItemStack fallback) {
+		if (slot == 0) {
+			ItemStack a = container.getItem(0);
+			ItemStack b = container.getItem(1);
+			if (find(a, b) != null) {
+				pendingSecond = leftover(b);
+				return leftover(a);
+			}
+			pendingSecond = null;
+		} else if (slot == 1 && pendingSecond != null) {
+			ItemStack rest = pendingSecond;
+			pendingSecond = null;
+			return rest;
+		}
+		return fallback;
 	}
 
 	private static boolean matches(String cell, ItemStack stack) {
