@@ -93,3 +93,5 @@ Geradas automaticamente a partir dos itens registrados (vanilla e mods que sigam
   - **repair**: o quadrado de cima só aceita itens com durabilidade (`#minecraft:enchantable/durability`); o resultado é o item de cima reparado e o item de cima é sempre levado.
   - **disenchant**: o de baixo é sempre um livro; o de cima é qualquer item encantado (vazio = qualquer). Maldições não passam para o livro. "top"/"down" seguem a ordem da lista de encantamentos do tooltip.
   - **craft**: qualquer item nos quadrados e qualquer resultado. Receitas da grindstone da versão anterior continuam valendo como craft que gasta os dois itens.
+- `melt_ingots` também cobre diamante (devolve diamantes, mesmas quantidades) e netherite (sempre 1 fragmento de netherite).
+- `horse_armor` e `nautilus_armor` também têm a versão de diamante (feita com diamantes).

@@ -90,13 +90,13 @@ public final class GrindstoneRecipes {
 	private static final ThreadLocal<ItemStack> PENDING_SECOND = new ThreadLocal<>();
 
 	/** {@link #find} guardando o resultado, para o que sobra ao pegar o item ser exatamente o que foi mostrado. */
-	public static @Nullable Match compute(ItemStack s0, ItemStack s1, @Nullable HolderLookup.Provider registries) {
+	public static @Nullable Match compute(ItemStack s0, ItemStack s1, HolderLookup.@Nullable Provider registries) {
 		Match match = find(s0, s1, registries);
 		LAST.set(new Last(s0, s1, match));
 		return match;
 	}
 
-	public static @Nullable Match find(ItemStack s0, ItemStack s1, @Nullable HolderLookup.Provider registries) {
+	public static @Nullable Match find(ItemStack s0, ItemStack s1, HolderLookup.@Nullable Provider registries) {
 		if (recipes.isEmpty() || (s0.isEmpty() && s1.isEmpty())) {
 			return null;
 		}
@@ -143,7 +143,7 @@ public final class GrindstoneRecipes {
 	}
 
 	/** Passa os encantamentos (sem as maldicoes) do item para um livro encantado; o item perde o que passou. */
-	private static @Nullable Out disenchant(CustomRecipe r, ItemStack top, ItemStack bottom, @Nullable HolderLookup.Provider registries) {
+	private static @Nullable Out disenchant(CustomRecipe r, ItemStack top, ItemStack bottom, HolderLookup.@Nullable Provider registries) {
 		String book = r.cells().get(1).isEmpty() ? "minecraft:book" : r.cells().get(1);
 		String wanted = r.cells().get(0);
 		if (top.isEmpty() || top.getCount() != 1 || top.is(Items.ENCHANTED_BOOK) || !matches(book, bottom)

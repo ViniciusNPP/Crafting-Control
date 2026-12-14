@@ -86,7 +86,9 @@ public final class Presets {
 			"logs_chest", "logs_sticks", GrindstoneRecipes.DISENCHANT_RULE);
 
 	/** Material do item -> lingote que ele rende ao ser derretido (ferramentas e armaduras). */
-	private static final String[][] MELT_MATERIALS = {{"iron", "iron"}, {"golden", "gold"}, {"copper", "copper"}};
+	private static final String[][] MELT_MATERIALS = {{"iron", "minecraft:iron_ingot", ""},
+			{"golden", "minecraft:gold_ingot", ""}, {"copper", "minecraft:copper_ingot", ""}, {"diamond", "minecraft:diamond", ""},
+			{"netherite", "minecraft:netherite_scrap", "1"}};
 	/** Parte -> quantidade de lingotes devolvidos ao derreter. */
 	private static final Map<String, Integer> MELT_PARTS = new LinkedHashMap<>();
 
@@ -574,8 +576,8 @@ public final class Presets {
 		@Nullable Melt meltOf(String itemId) {
 			for (String[] material : MELT_MATERIALS) {
 				for (Map.Entry<String, Integer> part : MELT_PARTS.entrySet()) {
-					if (itemId.equals("minecraft:" + material[0] + "_" + part.getKey()) && has("minecraft:" + material[1] + "_ingot")) {
-						return new Melt("minecraft:" + material[1] + "_ingot", part.getValue());
+					if (itemId.equals("minecraft:" + material[0] + "_" + part.getKey()) && has(material[1])) {
+						return new Melt(material[1], material[2].isEmpty() ? part.getValue() : Integer.parseInt(material[2]));
 					}
 				}
 			}
@@ -588,12 +590,12 @@ public final class Presets {
 				for (String[] material : MELT_MATERIALS) {
 					for (Map.Entry<String, Integer> part : MELT_PARTS.entrySet()) {
 						String item = "minecraft:" + material[0] + "_" + part.getKey();
-						String ingot = "minecraft:" + material[1] + "_ingot";
+						String ingot = material[1];
 						if (!has(item) || !has(ingot) || meltCovered.contains(type + "|" + item)) {
 							continue;
 						}
 						add("melt_ingots", type.substring(type.indexOf(':') + 1) + "/" + item.replace(':', '_'),
-								cooking(type, item, ingot, part.getValue(), 0.1, type.endsWith("smelting") ? 200 : 100), item);
+								cooking(type, item, ingot, material[2].isEmpty() ? part.getValue() : Integer.parseInt(material[2]), 0.1, type.endsWith("smelting") ? 200 : 100), item);
 					}
 				}
 			}
@@ -636,7 +638,10 @@ public final class Presets {
 		void mountArmor() {
 			Set<String> crafted = null;
 			for (String[] material : MELT_MATERIALS) {
-				String ingot = "minecraft:" + material[1] + "_ingot";
+				String ingot = material[1];
+				if (!material[2].isEmpty()) {
+					continue; // netherite: a armadura ja existe (ferraria)
+				}
 				for (String kind : new String[] {"horse_armor", "nautilus_armor"}) {
 					String rule = kind;
 					String item = "minecraft:" + material[0] + "_" + kind;
