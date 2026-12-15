@@ -85,6 +85,38 @@ public final class FletchingRecipes {
 		return stack;
 	}
 
+	/** Pilha de um item com a pocao escolhida (pocoes e flecha com efeito); {@code null} se o item nao existe. */
+	public static @Nullable ItemStack stackOf(String itemId, String potionId, int count) {
+		Identifier id = Identifier.tryParse(itemId);
+		Item item = id == null ? null : BuiltInRegistries.ITEM.getOptional(id).orElse(null);
+		if (item == null) {
+			return null;
+		}
+		ItemStack stack = new ItemStack(item, count);
+		if (CustomRecipe.isPotionCell(itemId) || itemId.equals(CustomRecipe.TIPPED_ARROW)) {
+			Holder<Potion> holder = potion(potionId.isEmpty() ? DEFAULT_POTION : potionId);
+			if (holder != null) {
+				stack.set(DataComponents.POTION_CONTENTS, new PotionContents(holder));
+			}
+		}
+		return stack;
+	}
+
+	/** O quadrado {@code slot} da receita aceita o item (e a pocao escolhida, se houver)? */
+	private static boolean fits(CustomRecipe r, int slot, ItemStack stack) {
+		String cell = r.cells().get(slot);
+		if (!fits(cell, stack)) {
+			return false;
+		}
+		String potion = r.potionAt(slot);
+		if (cell.isEmpty() || potion.isEmpty() || !CustomRecipe.isPotionCell(cell)) {
+			return true;
+		}
+		Holder<Potion> holder = potion(potion);
+		PotionContents contents = stack.get(DataComponents.POTION_CONTENTS);
+		return holder != null && contents != null && contents.is(holder);
+	}
+
 	private static boolean matches(String cell, ItemStack stack) {
 		if (cell.isEmpty() || stack.isEmpty()) {
 			return false;
@@ -135,13 +167,11 @@ public final class FletchingRecipes {
 			return null;
 		}
 		for (CustomRecipe r : custom) {
-			if (fits(r.cells().get(0), top) && fits(r.cells().get(1), mid) && fits(r.cells().get(2), bot)) {
-				Identifier id = Identifier.tryParse(r.result());
-				Item item = id == null ? null : BuiltInRegistries.ITEM.getOptional(id).orElse(null);
-				if (item == null) {
+			if (fits(r, 0, top) && fits(r, 1, mid) && fits(r, 2, bot)) {
+				ItemStack out = stackOf(r.result(), r.potionAt(CustomRecipe.RESULT_SLOT), r.count());
+				if (out == null) {
 					continue;
 				}
-				ItemStack out = r.result().equals(CustomRecipe.TIPPED_ARROW) ? tipped(r.extra(), r.count()) : new ItemStack(item, r.count());
 				out.setCount(Math.min(r.count(), out.getMaxStackSize()));
 				return new Result(out, top.isEmpty() ? 0 : 1, mid.isEmpty() ? 0 : 1, bot.isEmpty() ? 0 : 1, ItemStack.EMPTY);
 			}

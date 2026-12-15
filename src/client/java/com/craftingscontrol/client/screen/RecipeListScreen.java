@@ -261,8 +261,10 @@ public class RecipeListScreen extends Screen {
 			}
 
 			// resultado com a quantidade no canto inferior direito
-			ItemStack resultIcon = r.station() == Station.FLETCHING && r.result().equals(CustomRecipe.TIPPED_ARROW)
-					? FletchingRecipes.tipped(r.extra(), 1) : index.iconFor(r.result());
+			ItemStack withPotion = r.station() == Station.FLETCHING
+					&& (r.result().equals(CustomRecipe.TIPPED_ARROW) || CustomRecipe.isPotionCell(r.result()))
+					? FletchingRecipes.stackOf(r.result(), r.potionAt(CustomRecipe.RESULT_SLOT), 1) : null;
+			ItemStack resultIcon = withPotion != null ? withPotion : index.iconFor(r.result());
 			Ui.slot(g, listX + 3, y + 3, 22); // quadrado mais claro que o fundo para destacar o resultado
 			g.fakeItem(resultIcon, listX + 6, y + 6);
 			g.itemDecorations(this.font, resultIcon, listX + 6, y + 6, r.count() > 1 ? String.valueOf(r.count()) : null);

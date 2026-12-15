@@ -54,17 +54,22 @@ final class PotionBox {
 	private final int w;
 	private final int h;
 	private final int listW;
+	private final int screenH;
 	private final Consumer<String> onChange;
 	private String value;
 	private boolean open;
 	private int scroll;
+	private boolean dragging;
 
-	PotionBox(int x, int y, int w, int h, String value, Consumer<String> onChange) {
+	private static final int TRACK = 8; // largura da faixa da barra de rolagem (separada das opcoes)
+
+	PotionBox(int x, int y, int w, int h, int screenH, String value, Consumer<String> onChange) {
 		this.x = x;
 		this.y = y;
 		this.w = w;
 		this.h = h;
 		this.listW = Math.max(w, 112);
+		this.screenH = screenH;
 		this.value = value;
 		this.onChange = onChange;
 	}
@@ -77,16 +82,43 @@ final class PotionBox {
 		return Math.min(VISIBLE, entries().size());
 	}
 
+	private int listH() {
+		return rows() * ROW + 2;
+	}
+
+	/** Abre para baixo; se nao couber na tela, para cima. */
+	private int top() {
+		return y + h + listH() > screenH && y - listH() >= 0 ? y - listH() : y + h;
+	}
+
+	private boolean scrollable() {
+		return entries().size() > rows();
+	}
+
 	private boolean overBox(double mx, double my) {
 		return Ui.in(mx, my, x, y, w, h);
 	}
 
 	private boolean overList(double mx, double my) {
-		return open && Ui.in(mx, my, x, y + h, listW, rows() * ROW + 2);
+		return open && Ui.in(mx, my, x, top(), listW, listH());
+	}
+
+	private boolean overTrack(double mx, double my) {
+		return open && scrollable() && Ui.in(mx, my, x + listW - TRACK - 1, top(), TRACK + 1, listH());
 	}
 
 	boolean over(double mx, double my) {
 		return overBox(mx, my);
+	}
+
+	private void scrollToMouse(double my) {
+		int max = entries().size() - rows();
+		double frac = (my - top() - 1 - barH() / 2.0) / (double) (rows() * ROW - barH());
+		scroll = Math.max(0, Math.min(max, (int) Math.round(frac * max)));
+	}
+
+	private int barH() {
+		return Math.max(10, rows() * ROW * rows() / entries().size());
 	}
 
 	/** Rolagem da lista aberta; {@code true} se consumiu. */
@@ -96,6 +128,19 @@ final class PotionBox {
 		}
 		scroll = Math.max(0, Math.min(entries().size() - rows(), scroll - (int) Math.signum(amount)));
 		return true;
+	}
+
+	/** Arrastar a barra de rolagem. */
+	boolean drag(double my) {
+		if (!dragging) {
+			return false;
+		}
+		scrollToMouse(my);
+		return true;
+	}
+
+	void release() {
+		dragging = false;
 	}
 
 	boolean click(double mx, double my) {
@@ -113,8 +158,13 @@ final class PotionBox {
 			}
 			return true;
 		}
+		if (overTrack(mx, my)) {
+			dragging = true;
+			scrollToMouse(my);
+			return true;
+		}
 		if (overList(mx, my)) {
-			int row = (int) ((my - (y + h) - 1) / ROW) + scroll;
+			int row = (int) ((my - top() - 1) / ROW) + scroll;
 			if (row >= 0 && row < entries().size()) {
 				open = false;
 				value = entries().get(row).id();
@@ -157,24 +207,29 @@ final class PotionBox {
 		if (!open) {
 			return;
 		}
-		int top = y + h;
+		int top = top();
 		List<Entry> list = entries();
-		g.fill(x, top, x + listW, top + rows() * ROW + 2, BORDER);
-		g.fill(x + 1, top, x + listW - 1, top + rows() * ROW + 1, 0xFF000000);
+		int rowW = listW - (scrollable() ? TRACK : 0);
+		g.fill(x, top, x + listW, top + listH(), BORDER);
+		g.fill(x + 1, top + 1, x + listW - 1, top + listH() - 1, 0xFF000000);
 		for (int i = 0; i < rows(); i++) {
 			Entry e = list.get(scroll + i);
 			int ry = top + 1 + i * ROW;
-			boolean over = Ui.in(mx, my, x + 1, ry, listW - 2, ROW);
+			boolean over = Ui.in(mx, my, x + 1, ry, rowW - 2, ROW) && !overTrack(mx, my);
 			if (over || e.id().equals(value)) {
-				g.fill(x + 1, ry, x + listW - 1, ry + ROW, over ? 0xFF404040 : 0xFF202020);
+				g.fill(x + 1, ry, x + rowW - 1, ry + ROW, over ? 0xFF404040 : 0xFF202020);
 			}
 			g.fakeItem(e.icon(), x + 2, ry + 1);
-			g.text(font, Ui.fit(font, e.label(), listW - 28), x + 22, ry + 5, 0xFFFFFFFF, false);
+			g.text(font, Ui.fit(font, e.label(), rowW - 28), x + 22, ry + 5, 0xFFFFFFFF, false);
 		}
-		if (list.size() > rows()) { // barra de rolagem fina
-			int barH = Math.max(8, (rows() * ROW) * rows() / list.size());
+		if (scrollable()) { // faixa propria, separada das opcoes
+			int tx = x + listW - TRACK - 1;
+			g.fill(tx, top + 1, tx + TRACK, top + listH() - 1, 0xFF303030);
+			g.fill(tx, top + 1, tx + 1, top + listH() - 1, BORDER);
+			int barH = barH();
 			int barY = top + 1 + (rows() * ROW - barH) * scroll / (list.size() - rows());
-			g.fill(x + listW - 3, barY, x + listW - 1, barY + barH, 0xFF808080);
+			boolean hot = dragging || overTrack(mx, my);
+			g.fill(tx + 2, barY, tx + TRACK - 1, barY + barH, hot ? 0xFFC0C0C0 : 0xFF808080);
 		}
 	}
 }

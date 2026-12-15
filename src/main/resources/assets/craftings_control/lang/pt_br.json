@@ -83,5 +83,6 @@
   "craftings_control.status.durable_only": "Aqui só itens com durabilidade",
   "container.craftings_control.fletching": "Flecheiro",
   "craftings_control.station.fletching": "Mesa de flecheiro",
-  "craftings_control.editor.potion": "Efeito de poção da flecha"
+  "craftings_control.editor.potion": "Efeito da poção do resultado",
+  "craftings_control.editor.potion.slot": "Efeito da poção deste item"
 }

@@ -97,8 +97,9 @@ public class RecipeEditorScreen extends Screen {
 	private boolean consumeTop = true;
 	private boolean consumeBottom = true;
 	// Mesa de flecheiro: pocao da flecha com efeito
-	private String potionId = FletchingRecipes.DEFAULT_POTION;
-	private @Nullable PotionBox potionBox;
+	private final String[] potions = new String[CustomRecipe.SIZE + 1];
+	/** Campos: 0-2 = ingredientes, 3 = resultado. */
+	private final @Nullable PotionBox[] potionBoxes = new PotionBox[4];
 	private @Nullable OptionBox modeBox;
 	private @Nullable OptionBox passBox;
 	private static final int[] MODE_ORDER = {CustomRecipe.GRIND_REPAIR, CustomRecipe.GRIND_DISENCHANT, CustomRecipe.GRIND_CRAFT};
@@ -143,8 +144,8 @@ public class RecipeEditorScreen extends Screen {
 		this.timeText = formatSeconds(editing != null ? editing.cookTime() : station.defaultTime());
 		if (editing != null) {
 			unlockChoice = editing.unlock();
-			if (!editing.extra().isEmpty()) {
-				potionId = editing.extra();
+			for (int i = 0; i < potions.length; i++) {
+				potions[i] = editing.potionAt(i);
 			}
 		}
 		Arrays.fill(cells, "");
@@ -175,22 +176,84 @@ public class RecipeEditorScreen extends Screen {
 		return station == Station.FLETCHING;
 	}
 
-	/** O campo de pocao so aparece na mesa de flecheiro, com a flecha com efeito no resultado. */
-	private boolean potionVisible() {
-		return fletch() && potionBox != null && shownResult().equals(CustomRecipe.TIPPED_ARROW);
+	/** Pocao ja escolhida para o quadrado (poison por padrao). */
+	private String potionOf(int slot) {
+		return potions[slot] == null || potions[slot].isEmpty() ? FletchingRecipes.DEFAULT_POTION : potions[slot];
+	}
+
+	/** O quadrado (0-2 ingredientes, 9 resultado) tem uma pocao ou flecha com efeito, que pede o campo de efeito? */
+	private boolean potionSlot(int slot) {
+		if (!fletch()) {
+			return false;
+		}
+		if (slot == CustomRecipe.RESULT_SLOT) {
+			String r = shownResult();
+			return r.equals(CustomRecipe.TIPPED_ARROW) || CustomRecipe.isPotionCell(r);
+		}
+		return CustomRecipe.isPotionCell(cells[slot]);
+	}
+
+	private int boxSlot(int box) {
+		return box == 3 ? CustomRecipe.RESULT_SLOT : box;
+	}
+
+	private boolean boxVisible(int box) {
+		return potionBoxes[box] != null && potionSlot(boxSlot(box));
 	}
 
 	private String potionExtra() {
-		return fletch() && shownResult().equals(CustomRecipe.TIPPED_ARROW) ? potionId : "";
+		String[] chosen = new String[potions.length];
+		Arrays.fill(chosen, "");
+		for (int box = 0; box < 4; box++) {
+			if (boxVisible(box)) {
+				chosen[boxSlot(box)] = potionOf(boxSlot(box));
+			}
+		}
+		return CustomRecipe.encodePotions(chosen);
 	}
 
 	private void createPotionWidgets() {
-		potionBox = fletch() ? new PotionBox(resultX() + 32, resultY() + 5, 58, 16, potionId, id -> potionId = id) : null;
+		Arrays.fill(potionBoxes, null);
+		if (!fletch()) {
+			return;
+		}
+		for (int box = 0; box < 4; box++) {
+			int slot = boxSlot(box);
+			int bx = box == 3 ? resultX() + 32 : panelX + 8 + box * 62;
+			int by = box == 3 ? resultY() + 5 : panelY + 84;
+			potionBoxes[box] = new PotionBox(bx, by, 58, 16, this.height, potionOf(slot), id -> potions[slot] = id);
+		}
 	}
 
-	/** Icone do resultado; a flecha com efeito mostra a pocao escolhida. */
+	/** Um campo aberto tem prioridade nos cliques. */
+	private boolean potionClick(double mx, double my) {
+		for (int box = 0; box < 4; box++) {
+			if (boxVisible(box) && potionBoxes[box].isOpen()) {
+				return potionBoxes[box].click(mx, my);
+			}
+		}
+		for (int box = 0; box < 4; box++) {
+			if (boxVisible(box) && potionBoxes[box].click(mx, my)) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/** Icone de um item com a pocao escolhida (quadrado 0-2 ou 9); sem pocao, o icone normal. */
+	private ItemStack iconWithPotion(String id, int slot) {
+		if (potionSlot(slot) && !CustomRecipe.isTag(id)) {
+			ItemStack stack = FletchingRecipes.stackOf(id, potionOf(slot), 1);
+			if (stack != null) {
+				return stack;
+			}
+		}
+		return iconFor(id);
+	}
+
+	/** Icone do resultado; pocoes e flecha com efeito mostram a pocao escolhida. */
 	private ItemStack resultIcon(String id) {
-		return fletch() && id.equals(CustomRecipe.TIPPED_ARROW) ? FletchingRecipes.tipped(potionId, 1) : iconFor(id);
+		return iconWithPotion(id, CustomRecipe.RESULT_SLOT);
 	}
 
 	/** Reparar e desencantar nao escolhem o resultado: ele sai do que esta nos quadrados. */
@@ -439,7 +502,7 @@ public class RecipeEditorScreen extends Screen {
 			case CRAFTING -> 84;
 			case SMITHING -> 66;
 			case GRINDSTONE -> 76;
-			case FLETCHING -> 84;
+			case FLETCHING -> 104;
 			default -> 78;
 		};
 	}
@@ -889,8 +952,12 @@ public class RecipeEditorScreen extends Screen {
 			picker.render(g, this.font, mouseX, mouseY);
 		}
 
-		if (potionVisible() && !dialogOpen && !pickingMain) {
-			potionBox.renderList(g, this.font, mouseX, mouseY);
+		if (!dialogOpen && !pickingMain) {
+			for (int box = 0; box < 4; box++) {
+				if (boxVisible(box)) {
+					potionBoxes[box].renderList(g, this.font, mouseX, mouseY);
+				}
+			}
 		}
 		if (modeBox != null && !dialogOpen && !pickingMain) {
 			modeBox.renderList(g, this.font, mouseX, mouseY);
@@ -949,7 +1016,7 @@ public class RecipeEditorScreen extends Screen {
 			int sy = slotY(i);
 			Ui.slot(g, sx, sy, 18);
 			if (!cells[i].isEmpty()) {
-				g.fakeItem(iconFor(cells[i]), sx + 1, sy + 1);
+				g.fakeItem(i < 3 && fletch() ? iconWithPotion(cells[i], i) : iconFor(cells[i]), sx + 1, sy + 1);
 				if (CustomRecipe.isTag(cells[i])) {
 					g.text(this.font, "#", sx + 11, sy + 9, Ui.AQUA, true);
 				}
@@ -1002,10 +1069,13 @@ public class RecipeEditorScreen extends Screen {
 		if (grind()) {
 			drawGrindControls(g, mx, my);
 		}
-		if (potionVisible()) {
-			potionBox.renderBox(g, this.font, mx, my);
-			if (potionBox.over(mx, my) && !potionBox.isOpen()) {
-				g.setTooltipForNextFrame(this.font, Component.translatable("craftings_control.editor.potion"), mx, my);
+		for (int box = 0; box < 4; box++) {
+			if (boxVisible(box)) {
+				potionBoxes[box].renderBox(g, this.font, mx, my);
+				if (potionBoxes[box].over(mx, my) && !potionBoxes[box].isOpen()) {
+					g.setTooltipForNextFrame(this.font, Component.translatable(box == 3 ? "craftings_control.editor.potion"
+							: "craftings_control.editor.potion.slot"), mx, my);
+				}
 			}
 		}
 		if (station != Station.CRAFTING) {
@@ -1275,7 +1345,7 @@ public class RecipeEditorScreen extends Screen {
 		double my = event.y();
 		int button = event.button();
 
-		if (potionVisible() && potionBox.click(mx, my)) {
+		if (potionClick(mx, my)) {
 			return true;
 		}
 		if (grindClick(mx, my, button == GLFW.GLFW_MOUSE_BUTTON_LEFT)) {
@@ -1370,6 +1440,11 @@ public class RecipeEditorScreen extends Screen {
 
 	@Override
 	public boolean mouseDragged(MouseButtonEvent event, double dx, double dy) {
+		for (int box = 0; box < 4; box++) {
+			if (potionBoxes[box] != null && potionBoxes[box].drag(event.y())) {
+				return true;
+			}
+		}
 		if (draggingScroll) {
 			scrollToMouse(event.y());
 			return true;
@@ -1397,6 +1472,11 @@ public class RecipeEditorScreen extends Screen {
 		draggingScroll = false;
 		dragMode = 0;
 		holdResult = 0;
+		for (PotionBox box : potionBoxes) {
+			if (box != null) {
+				box.release();
+			}
+		}
 		return super.mouseReleased(event);
 	}
 
@@ -1405,8 +1485,10 @@ public class RecipeEditorScreen extends Screen {
 		if (dialogOpen || pickingMain) {
 			return true;
 		}
-		if (potionVisible() && potionBox.scrolled(mx, my, scrollY)) {
-			return true;
+		for (int box = 0; box < 4; box++) {
+			if (boxVisible(box) && potionBoxes[box].scrolled(mx, my, scrollY)) {
+				return true;
+			}
 		}
 		if (Ui.in(mx, my, listX, listY, listW, listH) || zone == Zone.RESULTS) {
 			scroll = Math.max(0, Math.min(maxScroll(), scroll - scrollY * rowH()));

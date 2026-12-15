@@ -37,11 +37,47 @@ public record CustomRecipe(String name, String id, boolean shapeless, List<Strin
 		station = station == null ? Station.CRAFTING : station;
 		time = station.cooking() || station == Station.GRINDSTONE ? Math.max(0, time) : 0;
 		shapeless = shapeless && station == Station.CRAFTING;
-		// pocao da flecha com efeito (so na mesa de flecheiro, quando o resultado e a flecha com efeito)
-		extra = station == Station.FLETCHING && result.equals(TIPPED_ARROW) && extra != null ? extra.trim() : "";
+		// pocoes escolhidas (so na mesa de flecheiro); ver potionAt
+		extra = station == Station.FLETCHING && extra != null ? extra.trim() : "";
 	}
 
 	public static final String TIPPED_ARROW = "minecraft:tipped_arrow";
+	/** Posicao do resultado em {@link #potionAt}. */
+	public static final int RESULT_SLOT = 9;
+
+	/** Item (ou tag de pocoes) que carrega uma pocao escolhida: pocao, splash, lingering ou #c:potions. */
+	public static boolean isPotionCell(String cell) {
+		return cell.equals("minecraft:potion") || cell.equals("minecraft:splash_potion") || cell.equals("minecraft:lingering_potion")
+				|| cell.equals("#c:potions");
+	}
+
+	/** Pocao (id) escolhida para o quadrado {@code slot} (0-8 ingredientes, 9 resultado); "" se nao houver. */
+	public String potionAt(int slot) {
+		if (extra.isEmpty()) {
+			return "";
+		}
+		if (!extra.contains("=")) {
+			return slot == RESULT_SLOT ? extra : ""; // formato antigo: so a pocao do resultado
+		}
+		for (String token : extra.split(";")) {
+			int eq = token.indexOf('=');
+			if (eq > 0 && token.substring(0, eq).trim().equals(String.valueOf(slot))) {
+				return token.substring(eq + 1).trim();
+			}
+		}
+		return "";
+	}
+
+	/** Monta o campo {@code extra} a partir de uma pocao por quadrado (10 posicoes; vazio = nenhuma). */
+	public static String encodePotions(String[] potions) {
+		StringBuilder sb = new StringBuilder();
+		for (int i = 0; i < potions.length; i++) {
+			if (potions[i] != null && !potions[i].isEmpty()) {
+				sb.append(sb.length() > 0 ? ";" : "").append(i).append('=').append(potions[i]);
+			}
+		}
+		return sb.toString();
+	}
 
 	public CustomRecipe(String name, String id, boolean shapeless, List<String> cells, String result, int count,
 			String unlock, String replaces, Station station, int time) {

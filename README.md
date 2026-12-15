@@ -1,4 +1,4 @@
-# Craftings control (Fabric, Minecraft 26.2) — v1.4.1
+# Craftings control (Fabric, Minecraft 26.2) — v1.4.2
 
 Crie e edite receitas da **mesa de trabalho** dentro do jogo, com uma interface visual, sem datapacks e **sem `/reload`**.
 
@@ -122,3 +122,9 @@ Geradas automaticamente a partir dos itens registrados (vanilla e mods que sigam
   - Em servidor dedicado o cliente aceita qualquer item nos quadrados; quem valida é o servidor.
 - **Receitas `arrow_cleaning`**: usam a tag `#minecraft:arrows` e agora são editáveis.
 - **Caldeirão**: agachado, limpa 1 flecha por clique; em pé, a pilha inteira (até o limite de 64 por carga).
+
+## 1.4.2
+- **Poções nos quadrados de craft** (mesa de flecheiro): ao colocar uma poção (normal, splash, lingering ou `#c:potions`) em um quadrado de craft, aparece embaixo do painel um campo expansor de efeito (padrão `poison`), um por quadrado. A receita só vale com aquela poção.
+- **Poção no resultado**: o campo ao lado do resultado também aparece quando o resultado é uma poção (ou `#c:potions`), além da flecha com efeito.
+- **Barra de rolagem** do campo de poções: agora é uma faixa própria, separada das opções, e dá para clicar e arrastar. A lista abre para cima se não couber embaixo.
+- O formato do campo `extra` da receita agora guarda uma poção por quadrado (`índice=poção;...`, resultado = 9). O formato antigo (só a poção do resultado) continua lido.
