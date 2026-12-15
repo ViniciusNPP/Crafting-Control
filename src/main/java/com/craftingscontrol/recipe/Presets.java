@@ -78,7 +78,7 @@ public final class Presets {
 	private record Config(Set<String> rules, Set<String> recipes) {
 	}
 
-	private static final List<String> RULES = List.of("recolor", "slab_to_block", "stairs_6", "stair_to_block",
+	private static final List<String> RULES = List.of("arrow_cleaning", "recolor", "slab_to_block", "stairs_6", "stair_to_block",
 			"pane_to_glass", "clay", "quartz", "bricks", "wool_string", "piston", "carpet_white", "carpet_wool",
 			"wall_to_block", "strip_log", "strip_wood", "dropper_dispenser", "dispenser_dropper", "melon", "blue_ice",
 			"packed_ice", "sticks_planks", "door_planks", "button_planks", "buttons_4", "trapdoor_planks",
@@ -318,6 +318,23 @@ public final class Presets {
 			stripping();
 			simple();
 			wool();
+			arrowCleaning();
+		}
+
+		void arrowCleaning() {
+			if (!on("arrow_cleaning") || !has("minecraft:water_bucket") || !has("minecraft:tipped_arrow")
+					|| !has("minecraft:spectral_arrow") || !has("minecraft:arrow")) {
+				return;
+			}
+			List<String> special = List.of("minecraft:tipped_arrow", "minecraft:spectral_arrow");
+			for (int k = 1; k <= 8; k++) {
+				Object[] ing = new Object[k + 1];
+				ing[0] = "minecraft:water_bucket";
+				for (int i = 1; i <= k; i++) {
+					ing[i] = special;
+				}
+				add("arrow_cleaning", "k" + k, shapeless("minecraft:arrow", k, ing), "minecraft:tipped_arrow");
+			}
 		}
 
 		void simple() {

@@ -1,11 +1,13 @@
 package com.craftingscontrol.client;
 
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.screens.MenuScreens;
 
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 
+import com.craftingscontrol.client.screen.FletchingScreen;
 import com.craftingscontrol.client.screen.RecipeEditorScreen;
 import com.craftingscontrol.client.screen.RecipeListScreen;
 import com.craftingscontrol.net.Payloads;
@@ -13,6 +15,7 @@ import com.craftingscontrol.net.Payloads;
 public class CraftingsControlClient implements ClientModInitializer {
 	@Override
 	public void onInitializeClient() {
+		MenuScreens.register(com.craftingscontrol.fletching.Fletching.MENU, FletchingScreen::new);
 		ClientPlayNetworking.registerGlobalReceiver(Payloads.RecipeList.TYPE, (payload, context) ->
 				ClientState.onList(payload.json(), payload.canEdit()));
 

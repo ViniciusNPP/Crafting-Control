@@ -80,5 +80,6 @@
   "craftings_control.grind.pass.tip": "Which enchantments go to the book: all, only the top one of the list or only the bottom one.",
   "craftings_control.grind.consume": "Consume this item",
   "craftings_control.grind.consume.fixed": "Repair always takes the top item",
-  "craftings_control.status.durable_only": "Only items with durability here"
+  "craftings_control.status.durable_only": "Only items with durability here",
+  "container.craftings_control.fletching": "Fletching"
 }

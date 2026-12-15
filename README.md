@@ -1,4 +1,4 @@
-# Craftings control (Fabric, Minecraft 26.2) — v1.3.3
+# Craftings control (Fabric, Minecraft 26.2) — v1.4.0
 
 Crie e edite receitas da **mesa de trabalho** dentro do jogo, com uma interface visual, sem datapacks e **sem `/reload`**.
 
@@ -103,3 +103,13 @@ Geradas automaticamente a partir dos itens registrados (vanilla e mods que sigam
   - Receitas com resultado com componentes (ex.: sopas suspeitas) continuam não editáveis.
 - **Harness e outras cores**: as receitas antigas do jogo "item + tinta" que duplicavam as de recolorir deixam de aparecer.
 - **Livro de receitas**: receitas que dão o mesmo item entram no mesmo grupo (um só campo, como o vidro), usando o item resultado como `group`.
+
+## 1.4.0
+- **Mesa de flecheiro (fletching table)**: clicar com o botão direito abre uma tela própria (agachado, abre a do jogo). Três quadrados em diagonal (topo, meio, baixo), seta e resultado.
+  - Flecha: `[flint] [stick] [feather]` → 8 flechas.
+  - Flecha espectral: `[glowstone] [flecha] [vazio]` → 1 flecha espectral.
+  - Flecha com efeito: `[poção] [flecha] [vazio]` → 1 a 16 (normal), 32 (splash) ou 64 (lingering) flechas, gasta 1 poção e devolve o frasco.
+  - Quadrados vazios mostram, em ciclo, os itens que cada receita aceita.
+  - Receitas fixas nesta versão; o editor e a Recipes list ficam para a 1.4.1.
+- **Caldeirão com água**: clicar com flechas com efeito ou espectrais as transforma em flechas normais, até 64 por carga de água. A contagem fica em memória (zera ao fechar o servidor).
+- **Pré-pronta `arrow_cleaning`**: balde de água + 1 a 8 flechas especiais → mesma quantidade de flechas normais (a mesa de trabalho aceita no máximo 8 ingredientes além do balde).

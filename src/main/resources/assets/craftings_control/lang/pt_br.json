@@ -80,5 +80,6 @@
   "craftings_control.grind.pass.tip": "Quais encantamentos vão para o livro: todos, só o do topo da lista ou só o de baixo.",
   "craftings_control.grind.consume": "Consumir este item",
   "craftings_control.grind.consume.fixed": "Reparar sempre leva o item de cima",
-  "craftings_control.status.durable_only": "Aqui só itens com durabilidade"
+  "craftings_control.status.durable_only": "Aqui só itens com durabilidade",
+  "container.craftings_control.fletching": "Flecheiro"
 }
