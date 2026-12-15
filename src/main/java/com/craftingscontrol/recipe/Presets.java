@@ -83,7 +83,7 @@ public final class Presets {
 			"wall_to_block", "strip_log", "strip_wood", "dropper_dispenser", "dispenser_dropper", "melon", "blue_ice",
 			"packed_ice", "sticks_planks", "door_planks", "button_planks", "buttons_4", "trapdoor_planks",
 			"sign_planks", "hanging_sign", "split_cooking", "melt_ingots", "raw_blocks", "horse_armor", "nautilus_armor",
-			"logs_chest", "logs_sticks", GrindstoneRecipes.DISENCHANT_RULE);
+			"logs_chest", "logs_sticks", "tag_ingredients", "split_ingredients", GrindstoneRecipes.DISENCHANT_RULE);
 
 	/** Material do item -> lingote que ele rende ao ser derretido (ferramentas e armaduras). */
 	private static final String[][] MELT_MATERIALS = {{"iron", "minecraft:iron_ingot", ""},
@@ -282,6 +282,7 @@ public final class Presets {
 				return;
 			}
 			try {
+				RecipeBuilder.ensureGroup(json);
 				Optional<Recipe<?>> recipe = Recipe.CODEC.parse(ops, json).result();
 				if (recipe.isEmpty()) {
 					CraftingsControl.LOGGER.debug("Preset {} invalido: {}", path, json);
@@ -310,6 +311,7 @@ public final class Presets {
 			overrides("stairs_6", "_stairs", 4, 6);
 			overrides("buttons_4", "_button", 1, 4);
 			splitCooking();
+			tagAndSplit();
 			rawBlocks();
 			mountArmor();
 			logs();
@@ -372,15 +374,191 @@ public final class Presets {
 			families.put("candle", "#minecraft:candles");
 			families.put("banner", "#minecraft:banners");
 			families.put("harness", "#minecraft:harnesses");
+			Map<String, List<String>> vanillaDye = vanillaDyeRecipes();
 			families.forEach((family, tag) -> {
 				for (String target : COLORS) {
 					String result = "minecraft:" + target + "_" + family;
 					String dye = "minecraft:" + target + "_dye";
 					if (has(result) && has(dye)) {
+						int before = gens.size();
 						add("recolor", family + "/" + target, shapeless(result, 1, tag, dye), tag);
+						if (gens.size() > before && gens.get(gens.size() - 1).enabled()) {
+							// a receita antiga do jogo (lista de itens + tinta) faz o mesmo; esconde para nao ficar duplicada
+							replaced.addAll(vanillaDye.getOrDefault(result, List.of()));
+						}
 					}
 				}
 			});
+		}
+
+		/** Receitas do jogo "um item + uma tinta" (sem formato), por id do resultado. */
+		Map<String, List<String>> vanillaDyeRecipes() {
+			Map<String, List<String>> out = new LinkedHashMap<>();
+			for (RecipeHolder<?> holder : pristine) {
+				try {
+					Optional<JsonElement> encoded = Recipe.CODEC.encodeStart(ops, holder.value()).result();
+					if (encoded.isEmpty() || !encoded.get().isJsonObject()) {
+						continue;
+					}
+					JsonObject json = encoded.get().getAsJsonObject();
+					if (!json.has("type") || !json.get("type").getAsString().equals("minecraft:crafting_shapeless")
+							|| !json.has("ingredients") || json.getAsJsonArray("ingredients").size() != 2
+							|| !json.has("result") || !json.get("result").isJsonObject()) {
+						continue;
+					}
+					boolean dye = false;
+					for (JsonElement e : json.getAsJsonArray("ingredients")) {
+						if (e.isJsonPrimitive() && e.getAsString().startsWith("minecraft:") && e.getAsString().endsWith("_dye")) {
+							dye = true;
+						}
+					}
+					if (dye) {
+						out.computeIfAbsent(json.getAsJsonObject("result").get("id").getAsString(), k -> new ArrayList<>())
+								.add(holder.id().identifier().toString());
+					}
+				} catch (RuntimeException e) {
+					// receita que nao codifica: ignora
+				}
+			}
+			return out;
+		}
+
+		/** Tags usadas no lugar de listas de itens (so estas; as demais listas viram uma receita por item). */
+		static final List<String> TAG_CANDIDATES = List.of("minecraft:wool", "minecraft:wool_carpets", "minecraft:beds",
+				"minecraft:coals", "minecraft:copper", "minecraft:sands", "minecraft:harnesses", "minecraft:terracotta",
+				"minecraft:candles", "minecraft:banners", "minecraft:concrete_powders", "minecraft:planks", "minecraft:logs");
+
+		Map<String, Set<String>> loadItemTags() {
+			Map<String, Set<String>> out = new LinkedHashMap<>();
+			var lookup = registries.lookupOrThrow(Registries.ITEM);
+			for (String name : TAG_CANDIDATES) {
+				Identifier id = Identifier.tryParse(name);
+				if (id == null) {
+					continue;
+				}
+				lookup.get(net.minecraft.tags.TagKey.create(Registries.ITEM, id)).ifPresent(set -> {
+					Set<String> members = new HashSet<>();
+					set.forEach(h -> members.add(BuiltInRegistries.ITEM.getKey(h.value()).toString()));
+					if (!members.isEmpty()) {
+						out.put("#" + name, members);
+					}
+				});
+			}
+			return out;
+		}
+
+		/** A menor tag que contem todas as alternativas (e nao e muito maior que elas), ou {@code null}. */
+		static @Nullable String tagFor(JsonArray alternatives, Map<String, Set<String>> tags) {
+			Set<String> wanted = new HashSet<>();
+			for (JsonElement e : alternatives) {
+				if (!e.isJsonPrimitive() || e.getAsString().startsWith("#")) {
+					return null;
+				}
+				wanted.add(e.getAsString());
+			}
+			String best = null;
+			int bestSize = Integer.MAX_VALUE;
+			for (Map.Entry<String, Set<String>> tag : tags.entrySet()) {
+				Set<String> members = tag.getValue();
+				if (wanted.size() >= 2 && members.containsAll(wanted) && wanted.size() * 2 >= members.size() && members.size() < bestSize) {
+					best = tag.getKey();
+					bestSize = members.size();
+				}
+			}
+			return best;
+		}
+
+		/** Troca listas de itens por tags no JSON (receitas com formato ou sem); {@code true} se mudou algo. */
+		static boolean tagify(JsonObject json, Map<String, Set<String>> tags) {
+			boolean changed = false;
+			if (json.has("key") && json.get("key").isJsonObject()) {
+				JsonObject key = json.getAsJsonObject("key");
+				for (String k : new ArrayList<>(key.keySet())) {
+					if (key.get(k).isJsonArray()) {
+						String tag = tagFor(key.getAsJsonArray(k), tags);
+						if (tag != null) {
+							key.addProperty(k, tag);
+							changed = true;
+						}
+					}
+				}
+			}
+			if (json.has("ingredients") && json.get("ingredients").isJsonArray()) {
+				JsonArray list = json.getAsJsonArray("ingredients");
+				for (int i = 0; i < list.size(); i++) {
+					if (list.get(i).isJsonArray()) {
+						String tag = tagFor(list.get(i).getAsJsonArray(), tags);
+						if (tag != null) {
+							list.set(i, new com.google.gson.JsonPrimitive(tag));
+							changed = true;
+						}
+					}
+				}
+			}
+			return changed;
+		}
+
+		static int countAlternatives(JsonObject json) {
+			int n = 0;
+			if (json.has("key") && json.get("key").isJsonObject()) {
+				for (var e : json.getAsJsonObject("key").entrySet()) {
+					n += e.getValue().isJsonArray() ? 1 : 0;
+				}
+			}
+			if (json.has("ingredients") && json.get("ingredients").isJsonArray()) {
+				for (JsonElement e : json.getAsJsonArray("ingredients")) {
+					n += e.isJsonArray() ? 1 : 0;
+				}
+			}
+			return n;
+		}
+
+		/**
+		 * Receitas de mesa do jogo com lista de itens num ingrediente (nao editaveis): se a lista e uma tag conhecida
+		 * (la, carpetes, camas, carvao, cobre, areia...), usa a tag; senao, uma receita por item da lista.
+		 */
+		void tagAndSplit() {
+			boolean tag = on("tag_ingredients");
+			boolean split = on("split_ingredients");
+			if (!tag && !split) {
+				return;
+			}
+			Map<String, Set<String>> tags = tag ? loadItemTags() : Map.of();
+			for (RecipeHolder<?> holder : pristine) {
+				String origin = holder.id().identifier().toString();
+				if (userReplaced.contains(origin) || replaced.contains(origin)) {
+					continue;
+				}
+				try {
+					Optional<JsonElement> encoded = Recipe.CODEC.encodeStart(ops, holder.value()).result();
+					if (encoded.isEmpty() || !encoded.get().isJsonObject()) {
+						continue;
+					}
+					JsonObject json = encoded.get().getAsJsonObject();
+					String type = json.has("type") ? json.get("type").getAsString() : "";
+					if (!type.equals("minecraft:crafting_shaped") && !type.equals("minecraft:crafting_shapeless")) {
+						continue;
+					}
+					if (countAlternatives(json) == 0 || (json.has("result") && json.get("result").isJsonObject()
+							&& json.getAsJsonObject("result").has("components"))) {
+						continue; // nada a trocar, ou resultado com componentes (o editor nao guarda isso)
+					}
+					JsonObject copy = json.deepCopy();
+					boolean changed = tag && tagify(copy, tags);
+					int left = countAlternatives(copy);
+					String rule;
+					if (left == 0 && changed) {
+						rule = "tag_ingredients";
+					} else if (left == 1 && split) {
+						rule = "split_ingredients";
+					} else {
+						continue;
+					}
+					addVariants(rule, origin, copy);
+				} catch (RuntimeException e) {
+					CraftingsControl.LOGGER.debug("Troca de lista em {} falhou", origin, e);
+				}
+			}
 		}
 
 		void stripping() {

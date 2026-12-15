@@ -45,6 +45,21 @@ public final class RecipeBuilder {
 		return ResourceKey.create(Registries.RECIPE, CraftingsControl.id(r.id()));
 	}
 
+	/**
+	 * Receitas que dao o mesmo item entram no livro de receitas num so campo (como o vidro): o "group" do jogo
+	 * agrupa o que tem o mesmo texto. Sem grupo proprio, usa o id do item resultado.
+	 */
+	public static void ensureGroup(JsonObject json) {
+		String type = json.has("type") ? json.get("type").getAsString() : "";
+		if (type.contains("smithing") || (json.has("group") && !json.get("group").getAsString().isEmpty())) {
+			return;
+		}
+		JsonElement result = json.get("result");
+		if (result != null && result.isJsonObject() && result.getAsJsonObject().has("id")) {
+			json.addProperty("group", result.getAsJsonObject().get("id").getAsString());
+		}
+	}
+
 	/** Mensagem de erro se a receita nao serve (faltam ingredientes, item ou tag desconhecidos), senao {@code null}. */
 	public static @Nullable String validate(HolderLookup.Provider registries, CustomRecipe r) {
 		if (!r.hasIngredient()) {
@@ -104,6 +119,7 @@ public final class RecipeBuilder {
 			}
 		}
 
+		ensureGroup(json);
 		RegistryOps<JsonElement> ops = registries.createSerializationContext(JsonOps.INSTANCE);
 		DataResult<Recipe<?>> parsed = Recipe.CODEC.parse(ops, json);
 		Optional<Recipe<?>> recipe = parsed.result();

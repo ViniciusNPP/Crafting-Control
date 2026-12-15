@@ -1,4 +1,4 @@
-# Craftings control (Fabric, Minecraft 26.2) — v1.3.2
+# Craftings control (Fabric, Minecraft 26.2) — v1.3.3
 
 Crie e edite receitas da **mesa de trabalho** dentro do jogo, com uma interface visual, sem datapacks e **sem `/reload`**.
 
@@ -95,3 +95,11 @@ Geradas automaticamente a partir dos itens registrados (vanilla e mods que sigam
   - **craft**: qualquer item nos quadrados e qualquer resultado. Receitas da grindstone da versão anterior continuam valendo como craft que gasta os dois itens.
 - `melt_ingots` também cobre diamante (devolve diamantes, mesmas quantidades) e netherite (sempre 1 fragmento de netherite).
 - `horse_armor` e `nautilus_armor` também têm a versão de diamante (feita com diamantes).
+
+## 1.3.3
+- **Receitas não editáveis**: receitas de mesa do jogo com lista de itens num ingrediente agora são trocadas por uma versão editável.
+  - Regra `tag_ingredients`: se a lista é uma tag conhecida (`#minecraft:wool`, `wool_carpets`, `beds`, `coals`, `copper`, `sands`, `harnesses`...), usa a tag.
+  - Regra `split_ingredients`: nas demais (slabs de purpur, quartzo, arenito...), uma receita por item da lista.
+  - Receitas com resultado com componentes (ex.: sopas suspeitas) continuam não editáveis.
+- **Harness e outras cores**: as receitas antigas do jogo "item + tinta" que duplicavam as de recolorir deixam de aparecer.
+- **Livro de receitas**: receitas que dão o mesmo item entram no mesmo grupo (um só campo, como o vidro), usando o item resultado como `group`.
