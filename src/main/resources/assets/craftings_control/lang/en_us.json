@@ -81,5 +81,7 @@
   "craftings_control.grind.consume": "Consume this item",
   "craftings_control.grind.consume.fixed": "Repair always takes the top item",
   "craftings_control.status.durable_only": "Only items with durability here",
-  "container.craftings_control.fletching": "Fletching"
+  "container.craftings_control.fletching": "Fletching",
+  "craftings_control.station.fletching": "Fletching table",
+  "craftings_control.editor.potion": "Potion effect of the tipped arrow"
 }

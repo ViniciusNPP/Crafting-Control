@@ -17,7 +17,9 @@ public enum Station {
 	CAMPFIRE("campfire", "minecraft:campfire", "minecraft:campfire_cooking", 600),
 	/** Nao existe receita de pedra de amolar no jogo: estas ficam so no mod (ver {@link GrindstoneRecipes}). */
 	GRINDSTONE("grindstone", "minecraft:grindstone", null, 0),
-	SMITHING("smithing", "minecraft:smithing_table", "minecraft:smithing_transform", 0);
+	SMITHING("smithing", "minecraft:smithing_table", "minecraft:smithing_transform", 0),
+	/** Receitas da mesa de flecheiro: so no mod (ver {@code FletchingRecipes}). Celulas: 0 = topo, 1 = meio, 2 = baixo. */
+	FLETCHING("fletching", "minecraft:fletching_table", null, 0);
 
 	private final String id;
 	private final String icon;
@@ -60,6 +62,7 @@ public enum Station {
 			case CRAFTING -> new int[] {0, 1, 2, 3, 4, 5, 6, 7, 8};
 			case SMITHING -> new int[] {0, 1, 2};
 			case GRINDSTONE -> new int[] {0, 1};
+			case FLETCHING -> new int[] {0, 1, 2};
 			default -> new int[] {0};
 		};
 	}
@@ -70,6 +73,7 @@ public enum Station {
 			case CRAFTING -> cells.stream().anyMatch(c -> !c.isEmpty());
 			case SMITHING -> !cells.get(1).isEmpty();
 			case GRINDSTONE -> !cells.get(0).isEmpty() || !cells.get(1).isEmpty();
+			case FLETCHING -> !cells.get(0).isEmpty() || !cells.get(1).isEmpty() || !cells.get(2).isEmpty();
 			default -> !cells.get(0).isEmpty();
 		};
 	}

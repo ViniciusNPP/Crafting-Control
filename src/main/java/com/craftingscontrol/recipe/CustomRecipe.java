@@ -18,7 +18,7 @@ import com.google.gson.JsonObject;
  * ou {@code "#minecraft:planks"} (tag de itens). O resultado e sempre um item.
  */
 public record CustomRecipe(String name, String id, boolean shapeless, List<String> cells, String result, int count,
-		String unlock, String replaces, Station station, int time) {
+		String unlock, String replaces, Station station, int time, String extra) {
 	public static final int SIZE = 9;
 
 	public CustomRecipe {
@@ -37,6 +37,15 @@ public record CustomRecipe(String name, String id, boolean shapeless, List<Strin
 		station = station == null ? Station.CRAFTING : station;
 		time = station.cooking() || station == Station.GRINDSTONE ? Math.max(0, time) : 0;
 		shapeless = shapeless && station == Station.CRAFTING;
+		// pocao da flecha com efeito (so na mesa de flecheiro, quando o resultado e a flecha com efeito)
+		extra = station == Station.FLETCHING && result.equals(TIPPED_ARROW) && extra != null ? extra.trim() : "";
+	}
+
+	public static final String TIPPED_ARROW = "minecraft:tipped_arrow";
+
+	public CustomRecipe(String name, String id, boolean shapeless, List<String> cells, String result, int count,
+			String unlock, String replaces, Station station, int time) {
+		this(name, id, shapeless, cells, result, count, unlock, replaces, station, time, "");
 	}
 
 	/** Receita da mesa de trabalho com item principal e receita substituida. */
@@ -161,6 +170,7 @@ public record CustomRecipe(String name, String id, boolean shapeless, List<Strin
 		o.addProperty("replaces", replaces);
 		o.addProperty("station", station.id());
 		o.addProperty("time", time);
+		o.addProperty("extra", extra);
 		return o;
 	}
 
@@ -180,6 +190,7 @@ public record CustomRecipe(String name, String id, boolean shapeless, List<Strin
 		String replaces = o.has("replaces") && !o.get("replaces").isJsonNull() ? o.get("replaces").getAsString() : "";
 		Station station = Station.fromId(o.has("station") && !o.get("station").isJsonNull() ? o.get("station").getAsString() : null);
 		int time = o.has("time") && !o.get("time").isJsonNull() ? o.get("time").getAsInt() : 0;
-		return new CustomRecipe(name, id, shapeless, cells, result, count, unlock, replaces, station, time);
+		String extra = o.has("extra") && !o.get("extra").isJsonNull() ? o.get("extra").getAsString() : "";
+		return new CustomRecipe(name, id, shapeless, cells, result, count, unlock, replaces, station, time, extra);
 	}
 }

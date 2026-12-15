@@ -13,6 +13,7 @@ import net.minecraft.world.item.crafting.RecipeHolder;
 import net.minecraft.world.item.crafting.RecipeMap;
 
 import com.craftingscontrol.CraftingsControl;
+import com.craftingscontrol.fletching.FletchingRecipes;
 import com.craftingscontrol.mixin.RecipeManagerAccessor;
 
 /**
@@ -105,11 +106,12 @@ public final class RecipeApplier {
 		List<Active> newActive = new ArrayList<>();
 		Set<String> replaced = new HashSet<>();
 		List<CustomRecipe> grindstone = new ArrayList<>();
+		List<CustomRecipe> fletching = new ArrayList<>();
 		for (CustomRecipe recipe : RecipeStore.load()) {
-			if (recipe.station() == Station.GRINDSTONE) {
+			if (recipe.station() == Station.GRINDSTONE || recipe.station() == Station.FLETCHING) {
 				String error = RecipeBuilder.validate(registries, recipe);
 				if (error == null) {
-					grindstone.add(recipe);
+					(recipe.station() == Station.GRINDSTONE ? grindstone : fletching).add(recipe);
 				} else {
 					CraftingsControl.LOGGER.warn("Receita '{}' ignorada: {}", recipe.name(), error);
 				}
@@ -153,6 +155,21 @@ public final class RecipeApplier {
 			}
 		}
 		GrindstoneRecipes.set(grindstone);
+		// receitas embutidas da mesa de flecheiro: as simples entram como receitas; as de flecha com efeito so ligam/desligam
+		boolean[] tipped = {true, true, true};
+		for (FletchingRecipes.Builtin builtin : FletchingRecipes.builtins()) {
+			boolean on = !replaced.contains(builtin.origin()) && Presets.isRecipeEnabled(builtin.rule(), builtin.origin());
+			if (!Presets.isRecipeEnabled(builtin.rule(), builtin.origin())) {
+				disabled.add(builtin.origin());
+			}
+			int kind = FletchingRecipes.TIPPED_IDS.indexOf(builtin.origin());
+			if (kind >= 0) {
+				tipped[kind] = on;
+			} else if (on) {
+				fletching.add(builtin.recipe());
+			}
+		}
+		FletchingRecipes.set(fletching, tipped);
 		replaced.addAll(generated.replaced());
 		presets = List.copyOf(allPresets);
 		disabledPresets = Set.copyOf(disabled);

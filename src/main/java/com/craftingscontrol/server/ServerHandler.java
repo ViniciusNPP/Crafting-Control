@@ -107,7 +107,7 @@ public final class ServerHandler {
 	 */
 	public static String trySave(MinecraftServer server, CustomRecipe recipe, String replacesId) {
 		// pedra de amolar nao tem receita "de verdade" no jogo: so checamos se os itens existem
-		String error = recipe.station() == Station.GRINDSTONE ? RecipeBuilder.validate(server.registryAccess(), recipe)
+		String error = recipe.station() == Station.GRINDSTONE || recipe.station() == Station.FLETCHING ? RecipeBuilder.validate(server.registryAccess(), recipe)
 				: RecipeBuilder.build(server.registryAccess(), recipe).error();
 		if (error != null) {
 			return error;

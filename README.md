@@ -1,4 +1,4 @@
-# Craftings control (Fabric, Minecraft 26.2) — v1.4.0
+# Craftings control (Fabric, Minecraft 26.2) — v1.4.1
 
 Crie e edite receitas da **mesa de trabalho** dentro do jogo, com uma interface visual, sem datapacks e **sem `/reload`**.
 
@@ -113,3 +113,12 @@ Geradas automaticamente a partir dos itens registrados (vanilla e mods que sigam
   - Receitas fixas nesta versão; o editor e a Recipes list ficam para a 1.4.1.
 - **Caldeirão com água**: clicar com flechas com efeito ou espectrais as transforma em flechas normais, até 64 por carga de água. A contagem fica em memória (zera ao fechar o servidor).
 - **Pré-pronta `arrow_cleaning`**: balde de água + 1 a 8 flechas especiais → mesma quantidade de flechas normais (a mesa de trabalho aceita no máximo 8 ingredientes além do balde).
+
+## 1.4.1
+- **Mesa de flecheiro editável**: novo bloco "Fletching table" no editor (mesma interface: 3 quadrados em diagonal, seta e resultado; todos aceitam qualquer item ou tag) e na Recipes list (último botão do seletor, abaixo da smithing table).
+  - Cada receita gasta 1 de cada item e dá a quantidade escolhida do resultado. Os quadrados vazios precisam estar vazios na mesa.
+  - Com `minecraft:tipped_arrow` no resultado aparece, à direita, o campo expansor da poção (ícone e nome; padrão `poison`; rolagem com a roda do mouse).
+  - A flecha e a flecha espectral embutidas são editáveis. As três de flecha com efeito (poção normal, splash, lingering) aparecem na lista, não editáveis, e podem ser ligadas e desligadas com o olho.
+  - Em servidor dedicado o cliente aceita qualquer item nos quadrados; quem valida é o servidor.
+- **Receitas `arrow_cleaning`**: usam a tag `#minecraft:arrows` e agora são editáveis.
+- **Caldeirão**: agachado, limpa 1 flecha por clique; em pé, a pilha inteira (até o limite de 64 por carga).

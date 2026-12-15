@@ -18,6 +18,7 @@ import net.minecraft.world.item.crafting.Recipe;
 import net.minecraft.world.item.crafting.RecipeHolder;
 
 import com.craftingscontrol.CraftingsControl;
+import com.craftingscontrol.fletching.FletchingRecipes;
 
 /**
  * Lista TODAS as receitas de mesa de trabalho (vanilla, de outros mods e do Craftings control)
@@ -59,6 +60,17 @@ public final class RecipeCatalog {
 				out.add(o);
 			}
 		}
+		for (FletchingRecipes.Builtin b : FletchingRecipes.builtins()) {
+			if (!hidden.contains(b.origin())) {
+				JsonObject o = b.recipe().toJson();
+				o.addProperty("source", "mod");
+				o.addProperty("editable", b.editable());
+				o.addProperty("origin", b.origin());
+				o.addProperty("preset", true);
+				o.addProperty("disabled", RecipeApplier.disabledPresets().contains(b.origin()));
+				out.add(o);
+			}
+		}
 		sorted(ops, RecipeApplier.presets().stream().filter(h -> !hidden.contains(id(h))).toList()).forEach(out::add);
 		sorted(ops, RecipeApplier.pristine().stream().filter(h -> !hidden.contains(id(h))).toList()).forEach(out::add);
 		return out;
@@ -76,7 +88,14 @@ public final class RecipeCatalog {
 			if (b.origin().equals(recipe.replaces())) {
 				CustomRecipe base = b.recipe();
 				return base.cells().equals(recipe.cells()) && base.result().equals(recipe.result()) && base.count() == recipe.count()
-						&& base.time() == recipe.time() && base.station() == recipe.station();
+						&& base.time() == recipe.time() && base.station() == recipe.station() && base.extra().equals(recipe.extra());
+			}
+		}
+		for (FletchingRecipes.Builtin b : FletchingRecipes.builtins()) {
+			if (b.origin().equals(recipe.replaces())) {
+				CustomRecipe base = b.recipe();
+				return base.cells().equals(recipe.cells()) && base.result().equals(recipe.result()) && base.count() == recipe.count()
+						&& base.extra().equals(recipe.extra()) && base.station() == recipe.station();
 			}
 		}
 		RegistryOps<JsonElement> ops = ops(server);

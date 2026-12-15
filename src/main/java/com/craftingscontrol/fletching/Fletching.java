@@ -75,7 +75,8 @@ public final class Fletching {
 	private static void clean(Player player, Level level, BlockPos pos, ItemStack held) {
 		String key = level.dimension() + "@" + pos.asLong();
 		int used = USED.getOrDefault(key, 0);
-		int k = Math.min(held.getCount(), CAULDRON_CAPACITY - used);
+		// agachado lava 1 por vez; em pe, a pilha inteira
+		int k = Math.min(player.isShiftKeyDown() ? 1 : held.getCount(), CAULDRON_CAPACITY - used);
 		if (k <= 0) {
 			return;
 		}

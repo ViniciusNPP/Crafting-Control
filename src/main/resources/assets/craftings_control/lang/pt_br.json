@@ -81,5 +81,7 @@
   "craftings_control.grind.consume": "Consumir este item",
   "craftings_control.grind.consume.fixed": "Reparar sempre leva o item de cima",
   "craftings_control.status.durable_only": "Aqui só itens com durabilidade",
-  "container.craftings_control.fletching": "Flecheiro"
+  "container.craftings_control.fletching": "Flecheiro",
+  "craftings_control.station.fletching": "Mesa de flecheiro",
+  "craftings_control.editor.potion": "Efeito de poção da flecha"
 }

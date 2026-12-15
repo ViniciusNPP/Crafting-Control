@@ -16,6 +16,8 @@ public class FletchingMenu extends AbstractContainerMenu {
 	private static final int INV_END = 40;
 
 	private final ContainerLevelAccess access;
+	/** O servidor decide as receitas (as do jogador so existem la); o cliente so mostra o que ele manda. */
+	private final boolean clientSide;
 	private final Container input = new SimpleContainer(3) {
 		@Override
 		public void setChanged() {
@@ -32,22 +34,23 @@ public class FletchingMenu extends AbstractContainerMenu {
 	public FletchingMenu(int id, Inventory inventory, ContainerLevelAccess access) {
 		super(Fletching.MENU, id);
 		this.access = access;
+		this.clientSide = inventory.player.level().isClientSide();
 		this.addSlot(new Slot(input, 0, 63, 18) {
 			@Override
 			public boolean mayPlace(ItemStack s) {
-				return FletchingRecipes.acceptsTop(s);
+				return clientSide || FletchingRecipes.accepts(0, s);
 			}
 		});
 		this.addSlot(new Slot(input, 1, 45, 36) {
 			@Override
 			public boolean mayPlace(ItemStack s) {
-				return FletchingRecipes.acceptsMid(s);
+				return clientSide || FletchingRecipes.accepts(1, s);
 			}
 		});
 		this.addSlot(new Slot(input, 2, 27, 54) {
 			@Override
 			public boolean mayPlace(ItemStack s) {
-				return FletchingRecipes.acceptsBottom(s);
+				return clientSide || FletchingRecipes.accepts(2, s);
 			}
 		});
 		this.addSlot(new Slot(result, 0, 125, 36) {
@@ -72,6 +75,9 @@ public class FletchingMenu extends AbstractContainerMenu {
 	}
 
 	private void take(Player player) {
+		if (clientSide) {
+			return;
+		}
 		FletchingRecipes.Result r = FletchingRecipes.match(input.getItem(0), input.getItem(1), input.getItem(2));
 		if (r != null) {
 			input.getItem(0).shrink(r.useTop());
@@ -90,7 +96,7 @@ public class FletchingMenu extends AbstractContainerMenu {
 
 	@Override
 	public void slotsChanged(Container container) {
-		if (container == input) {
+		if (container == input && !clientSide) {
 			FletchingRecipes.Result r = FletchingRecipes.match(input.getItem(0), input.getItem(1), input.getItem(2));
 			result.setItem(0, r == null ? ItemStack.EMPTY : r.out().copy());
 		}

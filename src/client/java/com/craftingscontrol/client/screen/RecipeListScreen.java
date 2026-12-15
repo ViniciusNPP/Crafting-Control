@@ -19,6 +19,7 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.world.item.ItemStack;
 
 import com.craftingscontrol.client.ClientState;
+import com.craftingscontrol.fletching.FletchingRecipes;
 import com.craftingscontrol.recipe.CustomRecipe;
 import com.craftingscontrol.recipe.Station;
 
@@ -260,7 +261,8 @@ public class RecipeListScreen extends Screen {
 			}
 
 			// resultado com a quantidade no canto inferior direito
-			ItemStack resultIcon = index.iconFor(r.result());
+			ItemStack resultIcon = r.station() == Station.FLETCHING && r.result().equals(CustomRecipe.TIPPED_ARROW)
+					? FletchingRecipes.tipped(r.extra(), 1) : index.iconFor(r.result());
 			Ui.slot(g, listX + 3, y + 3, 22); // quadrado mais claro que o fundo para destacar o resultado
 			g.fakeItem(resultIcon, listX + 6, y + 6);
 			g.itemDecorations(this.font, resultIcon, listX + 6, y + 6, r.count() > 1 ? String.valueOf(r.count()) : null);
@@ -354,7 +356,7 @@ public class RecipeListScreen extends Screen {
 			// Receita do jogo, de outro mod ou pre-pronta: abre como modelo; ao salvar vira uma receita do mod que a substitui.
 			CustomRecipe r = row.recipe();
 			CustomRecipe template = new CustomRecipe(row.name(), CustomRecipe.makeId(row.name()), r.shapeless(), r.cells(),
-					r.result(), r.count(), "", row.entry().origin(), r.station(), r.time());
+					r.result(), r.count(), "", row.entry().origin(), r.station(), r.time(), r.extra());
 			this.minecraft.gui.setScreen(new RecipeEditorScreen(this, template, false));
 		}
 	}

@@ -83,7 +83,7 @@ public final class Presets {
 			"wall_to_block", "strip_log", "strip_wood", "dropper_dispenser", "dispenser_dropper", "melon", "blue_ice",
 			"packed_ice", "sticks_planks", "door_planks", "button_planks", "buttons_4", "trapdoor_planks",
 			"sign_planks", "hanging_sign", "split_cooking", "melt_ingots", "raw_blocks", "horse_armor", "nautilus_armor",
-			"logs_chest", "logs_sticks", "tag_ingredients", "split_ingredients", GrindstoneRecipes.DISENCHANT_RULE);
+			"logs_chest", "logs_sticks", "tag_ingredients", "split_ingredients", GrindstoneRecipes.DISENCHANT_RULE, com.craftingscontrol.fletching.FletchingRecipes.RULE);
 
 	/** Material do item -> lingote que ele rende ao ser derretido (ferramentas e armaduras). */
 	private static final String[][] MELT_MATERIALS = {{"iron", "minecraft:iron_ingot", ""},
@@ -326,7 +326,7 @@ public final class Presets {
 					|| !has("minecraft:spectral_arrow") || !has("minecraft:arrow")) {
 				return;
 			}
-			List<String> special = List.of("minecraft:tipped_arrow", "minecraft:spectral_arrow");
+			String special = "#minecraft:arrows";
 			for (int k = 1; k <= 8; k++) {
 				Object[] ing = new Object[k + 1];
 				ing[0] = "minecraft:water_bucket";

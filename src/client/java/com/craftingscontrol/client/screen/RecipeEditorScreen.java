@@ -23,6 +23,7 @@ import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 
 import com.craftingscontrol.client.ClientState;
+import com.craftingscontrol.fletching.FletchingRecipes;
 import com.craftingscontrol.recipe.CustomRecipe;
 import com.craftingscontrol.recipe.Station;
 
@@ -95,6 +96,9 @@ public class RecipeEditorScreen extends Screen {
 	private int grindPass = CustomRecipe.PASS_ALL;
 	private boolean consumeTop = true;
 	private boolean consumeBottom = true;
+	// Mesa de flecheiro: pocao da flecha com efeito
+	private String potionId = FletchingRecipes.DEFAULT_POTION;
+	private @Nullable PotionBox potionBox;
 	private @Nullable OptionBox modeBox;
 	private @Nullable OptionBox passBox;
 	private static final int[] MODE_ORDER = {CustomRecipe.GRIND_REPAIR, CustomRecipe.GRIND_DISENCHANT, CustomRecipe.GRIND_CRAFT};
@@ -139,6 +143,9 @@ public class RecipeEditorScreen extends Screen {
 		this.timeText = formatSeconds(editing != null ? editing.cookTime() : station.defaultTime());
 		if (editing != null) {
 			unlockChoice = editing.unlock();
+			if (!editing.extra().isEmpty()) {
+				potionId = editing.extra();
+			}
 		}
 		Arrays.fill(cells, "");
 		if (editing != null) {
@@ -162,6 +169,28 @@ public class RecipeEditorScreen extends Screen {
 
 	private boolean grind() {
 		return station == Station.GRINDSTONE;
+	}
+
+	private boolean fletch() {
+		return station == Station.FLETCHING;
+	}
+
+	/** O campo de pocao so aparece na mesa de flecheiro, com a flecha com efeito no resultado. */
+	private boolean potionVisible() {
+		return fletch() && potionBox != null && shownResult().equals(CustomRecipe.TIPPED_ARROW);
+	}
+
+	private String potionExtra() {
+		return fletch() && shownResult().equals(CustomRecipe.TIPPED_ARROW) ? potionId : "";
+	}
+
+	private void createPotionWidgets() {
+		potionBox = fletch() ? new PotionBox(resultX() + 32, resultY() + 5, 58, 16, potionId, id -> potionId = id) : null;
+	}
+
+	/** Icone do resultado; a flecha com efeito mostra a pocao escolhida. */
+	private ItemStack resultIcon(String id) {
+		return fletch() && id.equals(CustomRecipe.TIPPED_ARROW) ? FletchingRecipes.tipped(potionId, 1) : iconFor(id);
 	}
 
 	/** Reparar e desencantar nao escolhem o resultado: ele sai do que esta nos quadrados. */
@@ -361,6 +390,7 @@ public class RecipeEditorScreen extends Screen {
 		addRenderableWidget(backButton);
 
 		createGrindWidgets();
+		createPotionWidgets();
 		timeBox = null;
 		if (station.cooking()) {
 			timeBox = new EditBox(this.font, panelX + 34, panelY + 52, 40, 16, Component.translatable("craftings_control.editor.cook_time"));
@@ -399,6 +429,7 @@ public class RecipeEditorScreen extends Screen {
 			case CRAFTING -> 188;
 			case SMITHING -> 168;
 			case GRINDSTONE -> 192;
+			case FLETCHING -> 196;
 			default -> 124;
 		};
 	}
@@ -408,6 +439,7 @@ public class RecipeEditorScreen extends Screen {
 			case CRAFTING -> 84;
 			case SMITHING -> 66;
 			case GRINDSTONE -> 76;
+			case FLETCHING -> 84;
 			default -> 78;
 		};
 	}
@@ -420,6 +452,7 @@ public class RecipeEditorScreen extends Screen {
 			case CRAFTING -> 14 + (i % 3) * 18;
 			case SMITHING -> 12 + i * 22;
 			case GRINDSTONE -> 36;
+			case FLETCHING -> 50 - i * 18; // diagonal: topo a direita, baixo a esquerda
 			default -> 16;
 		};
 	}
@@ -427,13 +460,14 @@ public class RecipeEditorScreen extends Screen {
 		return panelY + switch (station) {
 			case CRAFTING -> 17 + (i / 3) * 18;
 			case GRINDSTONE -> 22 + i * 24;
+			case FLETCHING -> 16 + i * 18;
 			default -> 22;
 		};
 	}
-	private int resultX() { return panelX + (grind() ? 100 : panelW() - edge() - 26); }
-	private int resultY() { return panelY + (station == Station.CRAFTING ? 31 : station == Station.GRINDSTONE ? 30 : 18); }
-	private int arrowX() { return panelX + (station == Station.CRAFTING ? 97 : station == Station.SMITHING ? 90 : station == Station.GRINDSTONE ? 66 : 47); }
-	private int arrowY() { return panelY + (station == Station.CRAFTING ? 37 : station == Station.GRINDSTONE ? 36 : 24); }
+	private int resultX() { return panelX + (grind() ? 100 : fletch() ? 104 : panelW() - edge() - 26); }
+	private int resultY() { return panelY + (station == Station.CRAFTING || fletch() ? 31 : station == Station.GRINDSTONE ? 30 : 18); }
+	private int arrowX() { return panelX + (station == Station.CRAFTING ? 97 : station == Station.SMITHING ? 90 : station == Station.GRINDSTONE ? 66 : fletch() ? 78 : 47); }
+	private int arrowY() { return panelY + (station == Station.CRAFTING || fletch() ? 37 : station == Station.GRINDSTONE ? 36 : 24); }
 	private int tableBtnX() { return listX + listW - 20; }
 	private int listBtnX() { return tableBtnX() - 22; }
 
@@ -624,7 +658,7 @@ public class RecipeEditorScreen extends Screen {
 		String overrides = editing != null ? editing.replaces() : "";
 		forceCells();
 		CustomRecipe recipe = new CustomRecipe(name, id, shapeless, List.of(cells), shownResult(), shownCount(), unlock, overrides,
-				station, cookTicks());
+				station, cookTicks(), potionExtra());
 		String replaces = editing != null && stored && !editing.id().equals(id) ? editing.id() : "";
 		ClientState.save(recipe, replaces);
 		closeDialog();
@@ -855,6 +889,9 @@ public class RecipeEditorScreen extends Screen {
 			picker.render(g, this.font, mouseX, mouseY);
 		}
 
+		if (potionVisible() && !dialogOpen && !pickingMain) {
+			potionBox.renderList(g, this.font, mouseX, mouseY);
+		}
 		if (modeBox != null && !dialogOpen && !pickingMain) {
 			modeBox.renderList(g, this.font, mouseX, mouseY);
 		}
@@ -936,7 +973,7 @@ public class RecipeEditorScreen extends Screen {
 		Ui.slot(g, rx, ry, 26);
 		String shown = shownResult();
 		if (!shown.isEmpty()) {
-			ItemStack icon = iconFor(shown);
+			ItemStack icon = resultIcon(shown);
 			g.fakeItem(icon, rx + 5, ry + 5);
 			g.itemDecorations(this.font, icon, rx + 5, ry + 5, shownCount() > 1 ? String.valueOf(shownCount()) : null);
 		}
@@ -964,6 +1001,12 @@ public class RecipeEditorScreen extends Screen {
 		}
 		if (grind()) {
 			drawGrindControls(g, mx, my);
+		}
+		if (potionVisible()) {
+			potionBox.renderBox(g, this.font, mx, my);
+			if (potionBox.over(mx, my) && !potionBox.isOpen()) {
+				g.setTooltipForNextFrame(this.font, Component.translatable("craftings_control.editor.potion"), mx, my);
+			}
 		}
 		if (station != Station.CRAFTING) {
 			return;
@@ -1232,6 +1275,9 @@ public class RecipeEditorScreen extends Screen {
 		double my = event.y();
 		int button = event.button();
 
+		if (potionVisible() && potionBox.click(mx, my)) {
+			return true;
+		}
 		if (grindClick(mx, my, button == GLFW.GLFW_MOUSE_BUTTON_LEFT)) {
 			return true;
 		}
@@ -1357,6 +1403,9 @@ public class RecipeEditorScreen extends Screen {
 	@Override
 	public boolean mouseScrolled(double mx, double my, double scrollX, double scrollY) {
 		if (dialogOpen || pickingMain) {
+			return true;
+		}
+		if (potionVisible() && potionBox.scrolled(mx, my, scrollY)) {
 			return true;
 		}
 		if (Ui.in(mx, my, listX, listY, listW, listH) || zone == Zone.RESULTS) {
