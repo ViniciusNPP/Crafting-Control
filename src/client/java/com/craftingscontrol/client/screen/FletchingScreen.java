@@ -2,7 +2,6 @@ package com.craftingscontrol.client.screen;
 
 import java.util.List;
 
-import net.minecraft.Util;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.network.chat.Component;
@@ -45,7 +44,7 @@ public class FletchingScreen extends AbstractContainerScreen<FletchingMenu> {
 	protected void extractSlot(GuiGraphicsExtractor g, Slot slot, int mouseX, int mouseY) {
 		super.extractSlot(g, slot, mouseX, mouseY);
 		if (slot.index < 3 && !slot.hasItem()) {
-			int step = (int) ((Util.getMillis() / 1500L) % GHOSTS.size());
+			int step = (int) ((System.currentTimeMillis() / 1500L) % GHOSTS.size());
 			ItemStack ghost = GHOSTS.get(step).get(slot.index);
 			if (!ghost.isEmpty()) {
 				g.fakeItem(ghost, slot.x, slot.y);
