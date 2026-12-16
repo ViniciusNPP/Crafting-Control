@@ -181,7 +181,7 @@ public class RecipeEditorScreen extends Screen {
 
 	/** Tem campos Min./Max.: mesa de flecheiro e pedra de amolar em modo craft. */
 	private boolean scaleVisible() {
-		return fletch() || (grind() && grindMode == CustomRecipe.GRIND_CRAFT);
+		return !station.cooking() && (!grind() || grindMode == CustomRecipe.GRIND_CRAFT);
 	}
 
 	private static int parseCount(String text) {
@@ -200,13 +200,14 @@ public class RecipeEditorScreen extends Screen {
 		return scaleVisible() ? Math.max(minValue(), parseCount(maxText)) : 1;
 	}
 
-	private int scaleX() { return panelX + (fletch() ? 126 : 98); }
-	private int scaleY() { return resultY() + 30; }
+	/** Centralizado com a seta, na parte de baixo do painel. */
+	private int scaleX() { return arrowX() + 11 - 47; }
+	private int scaleY() { return panelY + panelH() - 20; }
 
 	private void createScaleWidgets() {
 		minBox = null;
 		maxBox = null;
-		if (!fletch() && !grind()) {
+		if (station.cooking()) {
 			return;
 		}
 		minBox = new EditBox(this.font, scaleX() + 19, scaleY(), 24, 14, Component.translatable("craftings_control.editor.min"));
@@ -426,12 +427,20 @@ public class RecipeEditorScreen extends Screen {
 			modes.add(Component.translatable("craftings_control.grind.mode." + key));
 		}
 		int modeIndex = Arrays.stream(MODE_ORDER).boxed().toList().indexOf(grindMode);
-		modeBox = new OptionBox(panelX + 132, panelY + 35, 52, 16, modes, modeIndex, i -> setGrindMode(MODE_ORDER[i]));
+		List<Component> modeTips = new ArrayList<>();
+		for (String key : MODE_KEYS) {
+			modeTips.add(Component.translatable("craftings_control.grind.mode." + key + ".tip"));
+		}
+		modeBox = new OptionBox(panelX + 134, panelY + 35, 60, 16, modes, modeTips, modeIndex, i -> setGrindMode(MODE_ORDER[i]));
 		List<Component> passes = new ArrayList<>();
 		for (String key : PASS_KEYS) {
 			passes.add(Component.translatable("craftings_control.grind.pass." + key));
 		}
-		passBox = new OptionBox(panelX + 60, panelY + 56, 36, 14, passes, grindPass, i -> grindPass = i);
+		List<Component> passTips = new ArrayList<>();
+		for (String key : PASS_KEYS) {
+			passTips.add(Component.translatable("craftings_control.grind.pass." + key + ".tip"));
+		}
+		passBox = new OptionBox(panelX + 60, panelY + 56, 36, 14, passes, passTips, grindPass, i -> grindPass = i);
 	}
 
 	private void drawGrindControls(GuiGraphicsExtractor g, int mx, int my) {
@@ -446,16 +455,14 @@ public class RecipeEditorScreen extends Screen {
 		}
 		if (modeBox != null) {
 			modeBox.renderBox(g, this.font, mx, my);
-			if (modeBox.over(mx, my) && !modeBox.isOpen()) {
-				g.setTooltipForNextFrame(this.font,
-						Component.translatable("craftings_control.grind.mode." + MODE_KEYS[Arrays.stream(MODE_ORDER).boxed().toList().indexOf(grindMode)] + ".tip"),
-						mx, my);
+			if (modeBox.tipAt(mx, my) != null) {
+				g.setTooltipForNextFrame(this.font, modeBox.tipAt(mx, my), mx, my);
 			}
 		}
 		if (passBox != null && grindMode == CustomRecipe.GRIND_DISENCHANT) {
 			passBox.renderBox(g, this.font, mx, my);
-			if (passBox.over(mx, my) && !passBox.isOpen()) {
-				g.setTooltipForNextFrame(this.font, Component.translatable("craftings_control.grind.pass.tip"), mx, my);
+			if (passBox.tipAt(mx, my) != null) {
+				g.setTooltipForNextFrame(this.font, passBox.tipAt(mx, my), mx, my);
 			}
 		}
 	}
@@ -597,10 +604,10 @@ public class RecipeEditorScreen extends Screen {
 
 	private int panelH() {
 		return switch (station) {
-			case CRAFTING -> 84;
-			case SMITHING -> 66;
-			case GRINDSTONE -> 84;
-			case FLETCHING -> 114;
+			case CRAFTING -> 104;
+			case SMITHING -> 86;
+			case GRINDSTONE -> 94;
+			case FLETCHING -> 134;
 			default -> 78;
 		};
 	}

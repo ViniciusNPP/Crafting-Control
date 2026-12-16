@@ -71,9 +71,9 @@
   "craftings_control.grind.mode.repair": "Repair",
   "craftings_control.grind.mode.disenchant": "Disenchant",
   "craftings_control.grind.mode.craft": "Craft",
-  "craftings_control.grind.mode.repair.tip": "Repair: fully repairs the top item (only items with durability) using the bottom item.",
-  "craftings_control.grind.mode.disenchant.tip": "Disenchant: the top item (any enchanted item) and a book give an enchanted book with its enchantments (curses stay).",
-  "craftings_control.grind.mode.craft.tip": "Craft: any items in the squares and any item as the result.",
+  "craftings_control.grind.mode.repair.tip": "Repairs the top item",
+  "craftings_control.grind.mode.disenchant.tip": "Removes the enchantments from the top item",
+  "craftings_control.grind.mode.craft.tip": "Crafts any item with any items",
   "craftings_control.grind.pass.all": "all",
   "craftings_control.grind.pass.top": "top",
   "craftings_control.grind.pass.down": "down",
@@ -89,8 +89,11 @@
   "craftings_control.potion.auto": "Automatic",
   "craftings_control.editor.min": "Min.",
   "craftings_control.editor.max": "Max.",
-  "craftings_control.editor.scale.tip": "Crafts at once: the smallest stack of the ingredients that stack (others use 1), from Min. to Max. Each craft gives the result amount.",
+  "craftings_control.editor.scale.tip": "Minimum and maximum craft of the recipe",
   "craftings_control.editor.potion.slot.0": "Potion effect of the top item",
   "craftings_control.editor.potion.slot.1": "Potion effect of the middle item",
-  "craftings_control.editor.potion.slot.2": "Potion effect of the bottom item"
+  "craftings_control.editor.potion.slot.2": "Potion effect of the bottom item",
+  "craftings_control.grind.pass.all.tip": "Passes all the enchantments",
+  "craftings_control.grind.pass.top.tip": "Passes the top enchantment",
+  "craftings_control.grind.pass.down.tip": "Passes the bottom enchantment"
 }

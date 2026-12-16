@@ -2,7 +2,9 @@ package com.craftingscontrol.recipe;
 
 import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.IdentityHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 import net.minecraft.core.RegistryAccess;
@@ -107,6 +109,7 @@ public final class RecipeApplier {
 		Set<String> replaced = new HashSet<>();
 		List<CustomRecipe> grindstone = new ArrayList<>();
 		List<CustomRecipe> fletching = new ArrayList<>();
+		Map<Object, int[]> scaling = new IdentityHashMap<>();
 		for (CustomRecipe recipe : RecipeStore.load()) {
 			if (recipe.station() == Station.GRINDSTONE || recipe.station() == Station.FLETCHING) {
 				String error = RecipeBuilder.validate(registries, recipe);
@@ -121,6 +124,9 @@ public final class RecipeApplier {
 			if (built.ok()) {
 				mine.add(built.holder());
 				newActive.add(new Active(built.holder(), recipe.unlockKey()));
+				if (recipe.minCount() > 1 || recipe.maxCount() > 1) {
+					scaling.put(built.holder().value(), new int[] {recipe.minCount(), recipe.maxCount()});
+				}
 				if (!recipe.replaces().isEmpty()) {
 					replaced.add(recipe.replaces());
 				}
@@ -167,6 +173,7 @@ public final class RecipeApplier {
 			}
 		}
 		FletchingRecipes.set(fletching);
+		RecipeScaling.set(scaling);
 		replaced.addAll(generated.replaced());
 		presets = List.copyOf(allPresets);
 		disabledPresets = Set.copyOf(disabled);

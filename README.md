@@ -1,4 +1,4 @@
-# Craftings control (Fabric, Minecraft 26.2) — v1.4.3
+# Craftings control (Fabric, Minecraft 26.2) — v1.4.4
 
 Crie e edite receitas da **mesa de trabalho** dentro do jogo, com uma interface visual, sem datapacks e **sem `/reload`**.
 
@@ -137,3 +137,10 @@ Geradas automaticamente a partir dos itens registrados (vanilla e mods que sigam
 - **Tooltip com efeito**: "Water bottle (regeneration)" nos quadrados do craft e no resultado.
 - **Campos Min./Max.** (mesa de flecheiro e pedra de amolar em modo craft): a mesa faz N crafts de uma vez, sendo N a menor pilha entre os ingredientes que empilham (os que não empilham, como poções, gastam 1), limitado ao Máx.; abaixo do Mín. a receita não vale. Sai `quantidade do resultado × N`. Padrão 1 e 1 (igual a antes).
 - Ainda sem Min./Max. na mesa de trabalho e na smithing table (precisam de mixins nos menus delas).
+
+## 1.4.4
+- **Min./Max. em todas as bancadas que escalam**: mesa de trabalho (e grade 2x2 do inventário), smithing table, pedra de amolar em modo craft e mesa de flecheiro. Na mesa de trabalho e na smithing table o resultado mostrado e o gasto dos ingredientes seguem a regra (N crafts = menor pilha dos ingredientes que empilham, de Min. a Max.).
+  - Mixins novos: `CraftingMenuMixin` (resultado), `SmithingMenuMixin` (resultado e gasto) e `ResultSlotMixin` (gasto na mesa). Os de resultado são opcionais (`require = 0`).
+  - O crafter não usa Min./Max.
+- **Layout**: os campos Min./Max. ficam na parte de baixo do painel, centralizados com a seta, em todos os layouts. Tooltip: "Minimum and maximum craft of the recipe".
+- **Pedra de amolar**: o texto dos campos expansores é cortado para caber; tooltips novos por opção (repair, disenchant, craft, all, top, down), também ao passar o mouse sobre as opções com o campo aberto.

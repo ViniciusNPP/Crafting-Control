@@ -4,10 +4,12 @@
 	"compatibilityLevel": "JAVA_25",
 	"mixins": [
 		"CrafterBlockMixin",
+		"CraftingMenuMixin",
 		"GrindstoneMenuMixin",
 		"GrindstoneResultSlotMixin",
 		"GrindstoneSlotMixin",
 		"RecipeManagerAccessor",
+		"SmithingMenuMixin",
 		"ResultSlotMixin"
 	],
 	"injectors": {

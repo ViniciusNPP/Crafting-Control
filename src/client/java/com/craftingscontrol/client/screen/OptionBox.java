@@ -3,6 +3,8 @@ package com.craftingscontrol.client.screen;
 import java.util.List;
 import java.util.function.IntConsumer;
 
+import org.jspecify.annotations.Nullable;
+
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.network.chat.Component;
@@ -22,10 +24,16 @@ final class OptionBox {
 	private final int h;
 	private final List<Component> labels;
 	private final IntConsumer onChange;
+	private final @Nullable List<Component> tips;
 	private int value;
 	private boolean open;
 
 	OptionBox(int x, int y, int w, int h, List<Component> labels, int value, IntConsumer onChange) {
+		this(x, y, w, h, labels, null, value, onChange);
+	}
+
+	/** {@code tips}: um tooltip por opcao (do selecionado com o campo fechado; da linha sob o mouse com ele aberto). */
+	OptionBox(int x, int y, int w, int h, List<Component> labels, @Nullable List<Component> tips, int value, IntConsumer onChange) {
 		this.x = x;
 		this.y = y;
 		this.w = w;
@@ -33,6 +41,12 @@ final class OptionBox {
 		this.labels = labels;
 		this.value = value;
 		this.onChange = onChange;
+		this.tips = tips;
+	}
+
+	/** Tooltip da opcao selecionada, se o mouse esta no campo fechado. */
+	@Nullable Component tipAt(double mx, double my) {
+		return tips != null && !open && overBox(mx, my) ? tips.get(value) : null;
 	}
 
 	boolean isOpen() {
@@ -79,7 +93,7 @@ final class OptionBox {
 		boolean hover = overBox(mx, my) || open;
 		g.fill(x, y, x + w, y + h, hover ? 0xFFFFFFFF : BORDER);
 		g.fill(x + 1, y + 1, x + w - 1, y + h - 1, 0xFF000000);
-		g.text(font, labels.get(value).getString(), x + 4, y + (h - 8) / 2, 0xFFFFFFFF, false);
+		g.text(font, Ui.fit(font, labels.get(value).getString(), w - 17), x + 4, y + (h - 8) / 2, 0xFFFFFFFF, false);
 		int ax = x + w - 11;
 		int ay = y + (h - 4) / 2;
 		for (int i = 0; i < 4; i++) {
@@ -101,7 +115,10 @@ final class OptionBox {
 			if (over || i == value) {
 				g.fill(x + 1, ry, x + w - 1, ry + ROW, over ? 0xFF404040 : 0xFF202020);
 			}
-			g.text(font, labels.get(i).getString(), x + 4, ry + 3, 0xFFFFFFFF, false);
+			g.text(font, Ui.fit(font, labels.get(i).getString(), w - 8), x + 4, ry + 3, 0xFFFFFFFF, false);
+			if (over && tips != null) {
+				g.setTooltipForNextFrame(font, tips.get(i), mx, my);
+			}
 		}
 	}
 }

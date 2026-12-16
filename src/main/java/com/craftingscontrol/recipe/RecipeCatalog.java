@@ -105,7 +105,8 @@ public final class RecipeCatalog {
 			for (RecipeHolder<?> holder : group) {
 				if (id(holder).equals(recipe.replaces())) {
 					JsonObject entry = convert(ops, holder);
-					return entry != null && entry.get("editable").getAsBoolean() && sameCrafting(CustomRecipe.fromJson(entry), recipe);
+					return entry != null && entry.get("editable").getAsBoolean() && recipe.minCount() == 1 && recipe.maxCount() == 1
+							&& sameCrafting(CustomRecipe.fromJson(entry), recipe);
 				}
 			}
 		}
