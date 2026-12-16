@@ -8,12 +8,15 @@ import java.util.function.Consumer;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.core.Holder;
+import net.minecraft.network.chat.Component;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.alchemy.Potion;
 import net.minecraft.world.item.alchemy.PotionContents;
+
+import com.craftingscontrol.recipe.CustomRecipe;
 
 /**
  * Campo expansor de pocoes (icone + nome sem "minecraft:" e com "_" trocado por espaco) para a flecha com efeito.
@@ -31,6 +34,11 @@ final class PotionBox {
 
 	private static List<Entry> entries;
 
+	/** Refaz a lista (troca de idioma); chamada ao abrir o editor. */
+	static synchronized void reset() {
+		entries = null;
+	}
+
 	static synchronized List<Entry> entries() {
 		if (entries == null) {
 			List<Entry> list = new ArrayList<>();
@@ -44,6 +52,9 @@ final class PotionBox {
 				list.add(new Entry(BuiltInRegistries.POTION.getKey(holder.value()).toString(), path.replace('_', ' '), icon));
 			});
 			list.sort(Comparator.comparing(Entry::label));
+			// opcoes especiais no topo
+			list.add(0, new Entry(CustomRecipe.POTION_NONE, Component.translatable("craftings_control.potion.none").getString(), new ItemStack(Items.BARRIER)));
+			list.add(0, new Entry(CustomRecipe.POTION_AUTO, Component.translatable("craftings_control.potion.auto").getString(), new ItemStack(Items.COMPARATOR)));
 			entries = List.copyOf(list);
 		}
 		return entries;

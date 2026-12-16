@@ -127,9 +127,21 @@ public final class GrindstoneRecipes {
 		if (item == null) {
 			return null;
 		}
+		// N crafts de uma vez: a menor pilha entre os itens empilhaveis (os demais gastam 1), de minimo a maximo da receita
+		int n = Integer.MAX_VALUE;
+		for (ItemStack s : List.of(top, bottom)) {
+			if (!s.isEmpty() && s.getMaxStackSize() > 1) {
+				n = Math.min(n, s.getCount());
+			}
+		}
 		ItemStack result = new ItemStack(item);
-		result.setCount(Math.min(r.count(), result.getMaxStackSize()));
-		return new Out(result, keep(top, r.consumesTop()), keep(bottom, r.consumesBottom()));
+		int per = Math.max(1, r.count());
+		n = Math.min(Math.min(n == Integer.MAX_VALUE ? 1 : n, r.maxCount()), Math.max(1, result.getMaxStackSize() / per));
+		if (n < r.minCount()) {
+			return null;
+		}
+		result.setCount(Math.min(per * n, result.getMaxStackSize()));
+		return new Out(result, keep(top, r.consumesTop(), n), keep(bottom, r.consumesBottom(), n));
 	}
 
 	/** Repara o item de cima por completo; ele sempre sai do quadrado (o resultado e ele mesmo reparado). */
@@ -187,10 +199,16 @@ public final class GrindstoneRecipes {
 	}
 
 	private static ItemStack keep(ItemStack stack, boolean consume) {
+		return keep(stack, consume, 1);
+	}
+
+	/** O que sobra de um quadrado depois de gastar {@code n} (itens que nao empilham gastam 1). */
+	private static ItemStack keep(ItemStack stack, boolean consume, int n) {
 		if (!consume) {
 			return stack.copy();
 		}
-		return stack.getCount() > 1 ? stack.copyWithCount(stack.getCount() - 1) : ItemStack.EMPTY;
+		int left = stack.getCount() - (stack.getMaxStackSize() > 1 ? n : 1);
+		return left > 0 ? stack.copyWithCount(left) : ItemStack.EMPTY;
 	}
 
 	/**

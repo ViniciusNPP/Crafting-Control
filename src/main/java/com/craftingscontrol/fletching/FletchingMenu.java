@@ -80,14 +80,17 @@ public class FletchingMenu extends AbstractContainerMenu {
 		}
 		FletchingRecipes.Result r = FletchingRecipes.match(input.getItem(0), input.getItem(1), input.getItem(2));
 		if (r != null) {
-			input.getItem(0).shrink(r.useTop());
-			input.getItem(1).shrink(r.useMid());
-			input.getItem(2).shrink(r.useBot());
-			if (!r.topLeft().isEmpty()) {
-				if (input.getItem(0).isEmpty()) {
-					input.setItem(0, r.topLeft().copy());
-				} else {
-					give(player, r.topLeft().copy());
+			for (int i = 0; i < 3; i++) {
+				input.getItem(i).shrink(r.use()[i]);
+			}
+			for (int i = 0; i < 3; i++) {
+				ItemStack back = r.left()[i];
+				if (!back.isEmpty()) {
+					if (input.getItem(i).isEmpty()) {
+						input.setItem(i, back.copy());
+					} else {
+						give(player, back.copy());
+					}
 				}
 			}
 		}

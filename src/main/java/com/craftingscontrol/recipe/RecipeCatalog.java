@@ -88,14 +88,16 @@ public final class RecipeCatalog {
 			if (b.origin().equals(recipe.replaces())) {
 				CustomRecipe base = b.recipe();
 				return base.cells().equals(recipe.cells()) && base.result().equals(recipe.result()) && base.count() == recipe.count()
-						&& base.time() == recipe.time() && base.station() == recipe.station() && base.extra().equals(recipe.extra());
+						&& base.time() == recipe.time() && base.station() == recipe.station() && base.samePotions(recipe)
+						&& base.minCount() == recipe.minCount() && base.maxCount() == recipe.maxCount();
 			}
 		}
 		for (FletchingRecipes.Builtin b : FletchingRecipes.builtins()) {
 			if (b.origin().equals(recipe.replaces())) {
 				CustomRecipe base = b.recipe();
 				return base.cells().equals(recipe.cells()) && base.result().equals(recipe.result()) && base.count() == recipe.count()
-						&& base.extra().equals(recipe.extra()) && base.station() == recipe.station();
+						&& base.samePotions(recipe) && base.minCount() == recipe.minCount() && base.maxCount() == recipe.maxCount()
+						&& base.station() == recipe.station();
 			}
 		}
 		RegistryOps<JsonElement> ops = ops(server);

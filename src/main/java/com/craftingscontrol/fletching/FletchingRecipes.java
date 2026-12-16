@@ -15,60 +15,57 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.alchemy.Potion;
 import net.minecraft.world.item.alchemy.PotionContents;
+import net.minecraft.world.item.alchemy.Potions;
 
 import com.craftingscontrol.recipe.CustomRecipe;
 import com.craftingscontrol.recipe.Station;
 
 /**
- * Receitas da mesa de flecheiro: [topo] [meio] [baixo]. As do jogador e as embutidas simples (flecha e espectral)
- * sao {@link CustomRecipe} (editaveis); as tres de flecha com efeito dependem da pocao e da quantidade e ficam no codigo.
+ * Receitas da mesa de flecheiro: [topo] [meio] [baixo]. Todas sao {@link CustomRecipe} (as do jogador e as embutidas).
+ *
+ * <p>Quantidade: a mesa faz N crafts de uma vez, onde N e a menor pilha entre os ingredientes empilhaveis (os que nao
+ * empilham, como pocoes, gastam 1), limitado ao maximo da receita; abaixo do minimo a receita nao vale. Sai
+ * {@code quantidade * N} do resultado.
+ *
+ * <p>Pocoes: cada campo e uma pocao escolhida, "none" (sem efeito) ou "auto" (padrao). Resultado automatico = a pocao do
+ * ingrediente; ingrediente automatico = o efeito escolhido no resultado.
  */
 public final class FletchingRecipes {
 	public static final String RULE = "fletching";
 	private static final String PREFIX = "craftings_control:preset/fletching/";
 	public static final String ARROW_ID = PREFIX + "arrow";
 	public static final String SPECTRAL_ID = PREFIX + "spectral_arrow";
-	/** Ids das tres receitas de flecha com efeito (pocao normal, splash, lingering). */
-	public static final List<String> TIPPED_IDS = List.of(PREFIX + "tipped_arrow", PREFIX + "tipped_splash", PREFIX + "tipped_lingering");
-	private static final int[] TIPPED_CAPS = {16, 32, 64};
-	public static final String DEFAULT_POTION = "minecraft:poison";
 
 	private static volatile List<CustomRecipe> custom = List.of();
-	private static volatile boolean[] tippedOn = {true, true, true};
 
 	private FletchingRecipes() {
 	}
 
-	/** Receita embutida que existe so no codigo; {@code editable} = pode ser aberta no editor. */
+	/** Receita embutida que existe so no codigo. */
 	public record Builtin(String origin, String rule, CustomRecipe recipe, boolean editable) {
 	}
 
 	public static List<Builtin> builtins() {
 		return List.of(
-				new Builtin(ARROW_ID, RULE, make("arrow", List.of("minecraft:flint", "minecraft:stick", "minecraft:feather"),
-						"minecraft:arrow", 8, ""), true),
-				new Builtin(SPECTRAL_ID, RULE, make("spectral_arrow", List.of("minecraft:glowstone_dust", "minecraft:arrow", ""),
-						"minecraft:spectral_arrow", 1, ""), true),
-				new Builtin(TIPPED_IDS.get(0), RULE, make("tipped_arrow", List.of("minecraft:potion", "minecraft:arrow", ""),
-						CustomRecipe.TIPPED_ARROW, 16, DEFAULT_POTION), false),
-				new Builtin(TIPPED_IDS.get(1), RULE, make("tipped_splash", List.of("minecraft:splash_potion", "minecraft:arrow", ""),
-						CustomRecipe.TIPPED_ARROW, 32, DEFAULT_POTION), false),
-				new Builtin(TIPPED_IDS.get(2), RULE, make("tipped_lingering", List.of("minecraft:lingering_potion", "minecraft:arrow", ""),
-						CustomRecipe.TIPPED_ARROW, 64, DEFAULT_POTION), false));
+				builtin("arrow", List.of("minecraft:flint", "minecraft:stick", "minecraft:feather"), "minecraft:arrow", 8, 1),
+				builtin("spectral_arrow", List.of("minecraft:glowstone_dust", "minecraft:arrow", ""), "minecraft:spectral_arrow", 1, 1),
+				builtin("tipped_arrow", List.of("minecraft:potion", "minecraft:arrow", ""), CustomRecipe.TIPPED_ARROW, 1, 16),
+				builtin("tipped_splash", List.of("minecraft:splash_potion", "minecraft:arrow", ""), CustomRecipe.TIPPED_ARROW, 1, 32),
+				builtin("tipped_lingering", List.of("minecraft:lingering_potion", "minecraft:arrow", ""), CustomRecipe.TIPPED_ARROW, 1, 64));
 	}
 
-	private static CustomRecipe make(String name, List<String> cells, String result, int count, String extra) {
-		return new CustomRecipe("", CustomRecipe.makeId(PREFIX.replace(':', '_') + name), false, cells, result, count,
-				cells.get(0), "", Station.FLETCHING, 0, extra);
+	private static Builtin builtin(String name, List<String> cells, String result, int count, int max) {
+		CustomRecipe recipe = new CustomRecipe("", CustomRecipe.makeId(PREFIX.replace(':', '_') + name), false, cells, result, count,
+				cells.get(0), "", Station.FLETCHING, 0, "", 1, max);
+		return new Builtin(PREFIX + name, RULE, recipe, true);
 	}
 
-	/** Receitas ativas do jogador e das embutidas editaveis, e quais das tres de flecha com efeito estao ligadas. */
-	public static void set(List<CustomRecipe> list, boolean[] tipped) {
+	/** Receitas ativas (do jogador e embutidas ligadas). */
+	public static void set(List<CustomRecipe> list) {
 		custom = List.copyOf(list);
-		tippedOn = tipped.clone();
 	}
 
-	// ------------------------------------------------------------------ itens
+	// ------------------------------------------------------------------ itens e pocoes
 
 	public static @Nullable Holder<Potion> potion(String id) {
 		return BuiltInRegistries.POTION.listElements()
@@ -76,45 +73,43 @@ public final class FletchingRecipes {
 				.map(h -> (Holder<Potion>) h).findFirst().orElse(null);
 	}
 
-	public static ItemStack tipped(String potionId, int count) {
-		ItemStack stack = new ItemStack(Items.TIPPED_ARROW, count);
-		Holder<Potion> holder = potion(potionId.isEmpty() ? DEFAULT_POTION : potionId);
-		if (holder != null) {
-			stack.set(DataComponents.POTION_CONTENTS, new PotionContents(holder));
-		}
-		return stack;
+	private static @Nullable Item item(String itemId) {
+		Identifier id = Identifier.tryParse(itemId);
+		return id == null ? null : BuiltInRegistries.ITEM.getOptional(id).orElse(null);
 	}
 
-	/** Pilha de um item com a pocao escolhida (pocoes e flecha com efeito); {@code null} se o item nao existe. */
-	public static @Nullable ItemStack stackOf(String itemId, String potionId, int count) {
-		Identifier id = Identifier.tryParse(itemId);
-		Item item = id == null ? null : BuiltInRegistries.ITEM.getOptional(id).orElse(null);
+	/** O item carrega uma pocao escolhida (pocoes e flecha com efeito)? */
+	public static boolean bears(String itemId) {
+		return itemId.equals(CustomRecipe.TIPPED_ARROW) || CustomRecipe.isPotionCell(itemId);
+	}
+
+	/**
+	 * Pilha de um item com a pocao escolhida: pocao conhecida, "none" (sem efeito) ou "auto" (so o item padrao).
+	 * {@code null} se o item nao existe. Serve para icones e para o resultado sem ingrediente de origem.
+	 */
+	public static @Nullable ItemStack stackOf(String itemId, String potionMode, int count) {
+		Item item = item(itemId);
 		if (item == null) {
 			return null;
 		}
-		ItemStack stack = new ItemStack(item, count);
-		if (CustomRecipe.isPotionCell(itemId) || itemId.equals(CustomRecipe.TIPPED_ARROW)) {
-			Holder<Potion> holder = potion(potionId.isEmpty() ? DEFAULT_POTION : potionId);
-			if (holder != null) {
-				stack.set(DataComponents.POTION_CONTENTS, new PotionContents(holder));
+		ItemStack stack = item.getDefaultInstance();
+		stack.setCount(count);
+		if (bears(itemId) && !potionMode.isEmpty() && !potionMode.equals(CustomRecipe.POTION_AUTO)) {
+			if (potionMode.equals(CustomRecipe.POTION_NONE)) {
+				plain(stack);
+			} else {
+				Holder<Potion> holder = potion(potionMode);
+				if (holder != null) {
+					stack.set(DataComponents.POTION_CONTENTS, new PotionContents(holder));
+				}
 			}
 		}
 		return stack;
 	}
 
-	/** O quadrado {@code slot} da receita aceita o item (e a pocao escolhida, se houver)? */
-	private static boolean fits(CustomRecipe r, int slot, ItemStack stack) {
-		String cell = r.cells().get(slot);
-		if (!fits(cell, stack)) {
-			return false;
-		}
-		String potion = r.potionAt(slot);
-		if (cell.isEmpty() || potion.isEmpty() || !CustomRecipe.isPotionCell(cell)) {
-			return true;
-		}
-		Holder<Potion> holder = potion(potion);
-		PotionContents contents = stack.get(DataComponents.POTION_CONTENTS);
-		return holder != null && contents != null && contents.is(holder);
+	/** Sem efeito: a flecha fica sem pocao e a pocao vira agua. */
+	private static void plain(ItemStack stack) {
+		stack.set(DataComponents.POTION_CONTENTS, stack.is(Items.TIPPED_ARROW) ? PotionContents.EMPTY : new PotionContents(Potions.WATER));
 	}
 
 	private static boolean matches(String cell, ItemStack stack) {
@@ -132,22 +127,39 @@ public final class FletchingRecipes {
 		return cell.isEmpty() ? stack.isEmpty() : matches(cell, stack);
 	}
 
-	// ------------------------------------------------------------------ aceitacao dos quadrados
-
 	public static boolean isPotion(ItemStack s) {
 		return s.is(Items.POTION) || s.is(Items.SPLASH_POTION) || s.is(Items.LINGERING_POTION);
 	}
 
-	/** O item serve no quadrado {@code slot} (0 = topo, 1 = meio, 2 = baixo) de alguma receita? */
-	public static boolean accepts(int slot, ItemStack s) {
-		boolean builtin = switch (slot) {
-			case 0 -> s.is(Items.FLINT) || s.is(Items.GLOWSTONE_DUST) || isPotion(s);
-			case 1 -> s.is(Items.STICK) || s.is(Items.ARROW);
-			default -> s.is(Items.FEATHER);
-		};
-		if (builtin) {
+	/** O quadrado aceita o item (e a pocao exigida pela receita)? */
+	private static boolean fits(CustomRecipe r, int slot, ItemStack stack) {
+		String cell = r.cells().get(slot);
+		if (!fits(cell, stack)) {
+			return false;
+		}
+		if (cell.isEmpty() || !CustomRecipe.isPotionCell(cell)) {
 			return true;
 		}
+		PotionContents contents = stack.get(DataComponents.POTION_CONTENTS);
+		boolean effects = contents != null && contents.hasEffects();
+		String mode = r.potionModeAt(slot);
+		if (mode.equals(CustomRecipe.POTION_AUTO)) {
+			// automatico: segue o resultado; resultado sem campo de pocao = sem efeito
+			String res = bears(r.result()) ? r.potionModeAt(CustomRecipe.RESULT_SLOT) : CustomRecipe.POTION_NONE;
+			if (res.equals(CustomRecipe.POTION_AUTO)) {
+				return !r.result().equals(CustomRecipe.TIPPED_ARROW) || effects; // como no jogo: precisa ter efeito
+			}
+			mode = res;
+		}
+		if (mode.equals(CustomRecipe.POTION_NONE)) {
+			return !effects;
+		}
+		Holder<Potion> holder = potion(mode);
+		return holder != null && contents != null && contents.is(holder);
+	}
+
+	/** O item serve no quadrado {@code slot} (0 = topo, 1 = meio, 2 = baixo) de alguma receita? */
+	public static boolean accepts(int slot, ItemStack s) {
 		for (CustomRecipe r : custom) {
 			if (matches(r.cells().get(slot), s)) {
 				return true;
@@ -158,35 +170,76 @@ public final class FletchingRecipes {
 
 	// ------------------------------------------------------------------ busca
 
-	/** Resultado e o que cada quadrado gasta; topLeft e o que volta ao quadrado do topo (frasco). */
-	public record Result(ItemStack out, int useTop, int useMid, int useBot, ItemStack topLeft) {
+	/** Resultado, quanto cada quadrado gasta e o que volta a cada quadrado (frasco vazio no lugar da pocao). */
+	public record Result(ItemStack out, int[] use, ItemStack[] left) {
 	}
 
 	public static @Nullable Result match(ItemStack top, ItemStack mid, ItemStack bot) {
+		ItemStack[] in = {top, mid, bot};
 		if (top.isEmpty() && mid.isEmpty() && bot.isEmpty()) {
 			return null;
 		}
 		for (CustomRecipe r : custom) {
 			if (fits(r, 0, top) && fits(r, 1, mid) && fits(r, 2, bot)) {
-				ItemStack out = stackOf(r.result(), r.potionAt(CustomRecipe.RESULT_SLOT), r.count());
-				if (out == null) {
-					continue;
+				Result result = build(r, in);
+				if (result != null) {
+					return result;
 				}
-				out.setCount(Math.min(r.count(), out.getMaxStackSize()));
-				return new Result(out, top.isEmpty() ? 0 : 1, mid.isEmpty() ? 0 : 1, bot.isEmpty() ? 0 : 1, ItemStack.EMPTY);
 			}
 		}
-		if (top.isEmpty() || mid.isEmpty() || !bot.isEmpty() || !mid.is(Items.ARROW) || !isPotion(top)) {
+		return null;
+	}
+
+	private static @Nullable Result build(CustomRecipe r, ItemStack[] in) {
+		ItemStack probe = stackOf(r.result(), "", 1);
+		if (probe == null) {
 			return null;
 		}
-		int kind = top.is(Items.POTION) ? 0 : top.is(Items.SPLASH_POTION) ? 1 : 2;
-		PotionContents contents = top.get(DataComponents.POTION_CONTENTS);
-		if (!tippedOn[kind] || contents == null || !contents.hasEffects()) {
+		int n = Integer.MAX_VALUE;
+		for (ItemStack s : in) {
+			if (!s.isEmpty() && s.getMaxStackSize() > 1) {
+				n = Math.min(n, s.getCount());
+			}
+		}
+		n = Math.min(n == Integer.MAX_VALUE ? 1 : n, r.maxCount());
+		int per = Math.max(1, r.count());
+		n = Math.min(n, Math.max(1, probe.getMaxStackSize() / per));
+		if (n < r.minCount()) {
 			return null;
 		}
-		int n = Math.min(mid.getCount(), TIPPED_CAPS[kind]);
-		ItemStack out = new ItemStack(Items.TIPPED_ARROW, n);
-		out.set(DataComponents.POTION_CONTENTS, contents);
-		return new Result(out, 1, n, 0, new ItemStack(Items.GLASS_BOTTLE));
+		ItemStack out = crafted(r, in, per * n);
+		if (out == null) {
+			return null;
+		}
+		out.setCount(Math.min(per * n, out.getMaxStackSize()));
+		int[] use = new int[3];
+		ItemStack[] left = new ItemStack[3];
+		for (int i = 0; i < 3; i++) {
+			use[i] = in[i].isEmpty() ? 0 : in[i].getMaxStackSize() > 1 ? n : 1;
+			left[i] = isPotion(in[i]) ? new ItemStack(Items.GLASS_BOTTLE) : ItemStack.EMPTY;
+		}
+		return new Result(out, use, left);
+	}
+
+	private static @Nullable ItemStack crafted(CustomRecipe r, ItemStack[] in, int count) {
+		String mode = r.potionModeAt(CustomRecipe.RESULT_SLOT);
+		if (!bears(r.result()) || !mode.equals(CustomRecipe.POTION_AUTO)) {
+			return stackOf(r.result(), bears(r.result()) ? mode : "", count);
+		}
+		// automatico: a pocao do primeiro ingrediente que carrega uma; sem nenhum, sem efeito
+		ItemStack out = stackOf(r.result(), CustomRecipe.POTION_NONE, count);
+		if (out == null) {
+			return null;
+		}
+		for (int i = 0; i < 3; i++) {
+			if (!in[i].isEmpty() && CustomRecipe.isPotionCell(r.cells().get(i))) {
+				PotionContents contents = in[i].get(DataComponents.POTION_CONTENTS);
+				if (contents != null) {
+					out.set(DataComponents.POTION_CONTENTS, contents);
+				}
+				break;
+			}
+		}
+		return out;
 	}
 }

@@ -84,5 +84,13 @@
   "container.craftings_control.fletching": "Flecheiro",
   "craftings_control.station.fletching": "Mesa de flecheiro",
   "craftings_control.editor.potion": "Efeito da poção do resultado",
-  "craftings_control.editor.potion.slot": "Efeito da poção deste item"
+  "craftings_control.editor.potion.slot": "Efeito da poção deste item",
+  "craftings_control.potion.none": "Nenhum",
+  "craftings_control.potion.auto": "Automático",
+  "craftings_control.editor.min": "Mín.",
+  "craftings_control.editor.max": "Máx.",
+  "craftings_control.editor.scale.tip": "Crafts de uma vez: a menor pilha entre os ingredientes que empilham (os outros gastam 1), de Mín. a Máx. Cada craft dá a quantidade do resultado.",
+  "craftings_control.editor.potion.slot.0": "Efeito da poção do item de cima",
+  "craftings_control.editor.potion.slot.1": "Efeito da poção do item do meio",
+  "craftings_control.editor.potion.slot.2": "Efeito da poção do item de baixo"
 }

@@ -358,7 +358,7 @@ public class RecipeListScreen extends Screen {
 			// Receita do jogo, de outro mod ou pre-pronta: abre como modelo; ao salvar vira uma receita do mod que a substitui.
 			CustomRecipe r = row.recipe();
 			CustomRecipe template = new CustomRecipe(row.name(), CustomRecipe.makeId(row.name()), r.shapeless(), r.cells(),
-					r.result(), r.count(), "", row.entry().origin(), r.station(), r.time(), r.extra());
+					r.result(), r.count(), "", row.entry().origin(), r.station(), r.time(), r.extra(), r.minCount(), r.maxCount());
 			this.minecraft.gui.setScreen(new RecipeEditorScreen(this, template, false));
 		}
 	}

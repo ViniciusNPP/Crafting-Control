@@ -1,4 +1,4 @@
-# Craftings control (Fabric, Minecraft 26.2) — v1.4.2
+# Craftings control (Fabric, Minecraft 26.2) — v1.4.3
 
 Crie e edite receitas da **mesa de trabalho** dentro do jogo, com uma interface visual, sem datapacks e **sem `/reload`**.
 
@@ -128,3 +128,12 @@ Geradas automaticamente a partir dos itens registrados (vanilla e mods que sigam
 - **Poção no resultado**: o campo ao lado do resultado também aparece quando o resultado é uma poção (ou `#c:potions`), além da flecha com efeito.
 - **Barra de rolagem** do campo de poções: agora é uma faixa própria, separada das opções, e dá para clicar e arrastar. A lista abre para cima se não couber embaixo.
 - O formato do campo `extra` da receita agora guarda uma poção por quadrado (`índice=poção;...`, resultado = 9). O formato antigo (só a poção do resultado) continua lido.
+
+## 1.4.3
+- **Flechas com efeito editáveis**: as três receitas embutidas (poção normal, splash e lingering) agora são receitas comuns, editáveis e com olho. Elas valem para qualquer poção com efeito, e a flecha sai com o mesmo efeito.
+- **Campos de efeito**: o topo da lista tem "Automatic" (padrão) e "None".
+  - Resultado automático = a poção do ingrediente (sem ingrediente de poção, sem efeito). Ingrediente automático = o efeito escolhido no resultado (resultado sem campo de poção ou "None" = poção sem efeito).
+  - Os campos dos ingredientes ficam embaixo da seta, numerados 1 (topo), 2 (meio) e 3 (baixo).
+- **Tooltip com efeito**: "Water bottle (regeneration)" nos quadrados do craft e no resultado.
+- **Campos Min./Max.** (mesa de flecheiro e pedra de amolar em modo craft): a mesa faz N crafts de uma vez, sendo N a menor pilha entre os ingredientes que empilham (os que não empilham, como poções, gastam 1), limitado ao Máx.; abaixo do Mín. a receita não vale. Sai `quantidade do resultado × N`. Padrão 1 e 1 (igual a antes).
+- Ainda sem Min./Max. na mesa de trabalho e na smithing table (precisam de mixins nos menus delas).

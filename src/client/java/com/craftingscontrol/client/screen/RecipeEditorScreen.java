@@ -89,6 +89,11 @@ public class RecipeEditorScreen extends Screen {
 	private @Nullable Button deleteButton;
 	private Button backButton;
 	private @Nullable EditBox timeBox;
+	// Quantidade minima e maxima de crafts de uma vez (campos manuais: so aparecem onde a receita escala)
+	private String minText = "1";
+	private String maxText = "1";
+	private @Nullable EditBox minBox;
+	private @Nullable EditBox maxBox;
 	private @Nullable StationPicker picker;
 
 	// Pedra de amolar: modo (CustomRecipe.GRIND_*), o que o desencantar passa (PASS_*) e quais itens sao gastos
@@ -144,6 +149,8 @@ public class RecipeEditorScreen extends Screen {
 		this.timeText = formatSeconds(editing != null ? editing.cookTime() : station.defaultTime());
 		if (editing != null) {
 			unlockChoice = editing.unlock();
+			minText = String.valueOf(editing.minCount());
+			maxText = String.valueOf(editing.maxCount());
 			for (int i = 0; i < potions.length; i++) {
 				potions[i] = editing.potionAt(i);
 			}
@@ -172,13 +179,86 @@ public class RecipeEditorScreen extends Screen {
 		return station == Station.GRINDSTONE;
 	}
 
+	/** Tem campos Min./Max.: mesa de flecheiro e pedra de amolar em modo craft. */
+	private boolean scaleVisible() {
+		return fletch() || (grind() && grindMode == CustomRecipe.GRIND_CRAFT);
+	}
+
+	private static int parseCount(String text) {
+		try {
+			return Math.max(1, Math.min(64, Integer.parseInt(text.trim())));
+		} catch (NumberFormatException e) {
+			return 1;
+		}
+	}
+
+	private int minValue() {
+		return scaleVisible() ? parseCount(minText) : 1;
+	}
+
+	private int maxValue() {
+		return scaleVisible() ? Math.max(minValue(), parseCount(maxText)) : 1;
+	}
+
+	private int scaleX() { return panelX + (fletch() ? 126 : 98); }
+	private int scaleY() { return resultY() + 30; }
+
+	private void createScaleWidgets() {
+		minBox = null;
+		maxBox = null;
+		if (!fletch() && !grind()) {
+			return;
+		}
+		minBox = new EditBox(this.font, scaleX() + 19, scaleY(), 24, 14, Component.translatable("craftings_control.editor.min"));
+		minBox.setMaxLength(2);
+		minBox.setValue(minText);
+		minBox.setResponder(t -> minText = t);
+		maxBox = new EditBox(this.font, scaleX() + 68, scaleY(), 24, 14, Component.translatable("craftings_control.editor.max"));
+		maxBox.setMaxLength(2);
+		maxBox.setValue(maxText);
+		maxBox.setResponder(t -> maxText = t);
+	}
+
+	/** Campo de texto com foco (tempo, minimo ou maximo), se algum. */
+	private @Nullable EditBox activeBox() {
+		if (timeBox != null && timeBox.isFocused()) {
+			return timeBox;
+		}
+		if (scaleVisible()) {
+			for (EditBox box : new EditBox[] {minBox, maxBox}) {
+				if (box != null && box.isFocused()) {
+					return box;
+				}
+			}
+		}
+		return null;
+	}
+
+	private void unfocusScale() {
+		for (EditBox box : new EditBox[] {minBox, maxBox}) {
+			if (box != null) {
+				box.setFocused(false);
+			}
+		}
+	}
+
+	private void drawScale(GuiGraphicsExtractor g, int mx, int my) {
+		g.text(this.font, Component.translatable("craftings_control.editor.min").getString(), scaleX(), scaleY() + 3, Ui.TEXT_DARK, false);
+		g.text(this.font, Component.translatable("craftings_control.editor.max").getString(), scaleX() + 49, scaleY() + 3, Ui.TEXT_DARK, false);
+		minBox.extractRenderState(g, mx, my, 0f);
+		maxBox.extractRenderState(g, mx, my, 0f);
+		if (Ui.in(mx, my, scaleX(), scaleY(), 94, 14)) {
+			g.setTooltipForNextFrame(this.font, Component.translatable("craftings_control.editor.scale.tip"), mx, my);
+		}
+	}
+
 	private boolean fletch() {
 		return station == Station.FLETCHING;
 	}
 
 	/** Pocao ja escolhida para o quadrado (poison por padrao). */
 	private String potionOf(int slot) {
-		return potions[slot] == null || potions[slot].isEmpty() ? FletchingRecipes.DEFAULT_POTION : potions[slot];
+		return potions[slot] == null || potions[slot].isEmpty() ? CustomRecipe.POTION_AUTO : potions[slot];
 	}
 
 	/** O quadrado (0-2 ingredientes, 9 resultado) tem uma pocao ou flecha com efeito, que pede o campo de efeito? */
@@ -191,6 +271,21 @@ public class RecipeEditorScreen extends Screen {
 			return r.equals(CustomRecipe.TIPPED_ARROW) || CustomRecipe.isPotionCell(r);
 		}
 		return CustomRecipe.isPotionCell(cells[slot]);
+	}
+
+	private String potionLabel(int slot) {
+		String mode = potionOf(slot);
+		if (mode.equals(CustomRecipe.POTION_AUTO)) {
+			return "";
+		}
+		String name = mode.equals(CustomRecipe.POTION_NONE) ? Component.translatable("craftings_control.potion.none").getString()
+				: mode.substring(mode.indexOf(':') + 1).replace('_', ' ');
+		return " (" + name + ")";
+	}
+
+	/** Nome do item do quadrado, com o efeito da pocao quando houver campo de efeito. */
+	private String cellLabel(int slot, String id) {
+		return index.labelFor(id) + (potionSlot(slot) ? potionLabel(slot) : "");
 	}
 
 	private int boxSlot(int box) {
@@ -214,13 +309,14 @@ public class RecipeEditorScreen extends Screen {
 
 	private void createPotionWidgets() {
 		Arrays.fill(potionBoxes, null);
+		PotionBox.reset();
 		if (!fletch()) {
 			return;
 		}
 		for (int box = 0; box < 4; box++) {
 			int slot = boxSlot(box);
-			int bx = box == 3 ? resultX() + 32 : panelX + 8 + box * 62;
-			int by = box == 3 ? resultY() + 5 : panelY + 84;
+			int bx = box == 3 ? resultX() + 32 : panelX + 66;
+			int by = box == 3 ? resultY() + 5 : panelY + 60 + box * 17;
 			potionBoxes[box] = new PotionBox(bx, by, 58, 16, this.height, potionOf(slot), id -> potions[slot] = id);
 		}
 	}
@@ -454,6 +550,7 @@ public class RecipeEditorScreen extends Screen {
 
 		createGrindWidgets();
 		createPotionWidgets();
+		createScaleWidgets();
 		timeBox = null;
 		if (station.cooking()) {
 			timeBox = new EditBox(this.font, panelX + 34, panelY + 52, 40, 16, Component.translatable("craftings_control.editor.cook_time"));
@@ -480,6 +577,7 @@ public class RecipeEditorScreen extends Screen {
 
 	private void setZone(Zone z) {
 		zone = z;
+		unfocusScale();
 		if (z == Zone.SEARCH) {
 			setFocused(searchBox);
 		} else {
@@ -491,8 +589,8 @@ public class RecipeEditorScreen extends Screen {
 		return switch (station) {
 			case CRAFTING -> 188;
 			case SMITHING -> 168;
-			case GRINDSTONE -> 192;
-			case FLETCHING -> 196;
+			case GRINDSTONE -> 200;
+			case FLETCHING -> 226;
 			default -> 124;
 		};
 	}
@@ -501,8 +599,8 @@ public class RecipeEditorScreen extends Screen {
 		return switch (station) {
 			case CRAFTING -> 84;
 			case SMITHING -> 66;
-			case GRINDSTONE -> 76;
-			case FLETCHING -> 104;
+			case GRINDSTONE -> 84;
+			case FLETCHING -> 114;
 			default -> 78;
 		};
 	}
@@ -721,7 +819,7 @@ public class RecipeEditorScreen extends Screen {
 		String overrides = editing != null ? editing.replaces() : "";
 		forceCells();
 		CustomRecipe recipe = new CustomRecipe(name, id, shapeless, List.of(cells), shownResult(), shownCount(), unlock, overrides,
-				station, cookTicks(), potionExtra());
+				station, cookTicks(), potionExtra(), minValue(), maxValue());
 		String replaces = editing != null && stored && !editing.id().equals(id) ? editing.id() : "";
 		ClientState.save(recipe, replaces);
 		closeDialog();
@@ -1025,7 +1123,7 @@ public class RecipeEditorScreen extends Screen {
 			if (hover) {
 				g.fill(sx + 1, sy + 1, sx + 17, sy + 17, 0x80FFFFFF);
 				if (!cells[i].isEmpty()) {
-					g.setTooltipForNextFrame(this.font, Component.literal(index.labelFor(cells[i])), mx, my);
+					g.setTooltipForNextFrame(this.font, Component.literal(cellLabel(i, cells[i])), mx, my);
 				}
 			}
 			if (zone == Zone.GRID && gridSel == i && !dialogOpen) {
@@ -1052,7 +1150,7 @@ public class RecipeEditorScreen extends Screen {
 				g.fill(rx + 1, ry + 1, rx + 25, ry + 25, 0x60FFFFFF);
 			}
 			if (!shown.isEmpty()) {
-				g.setTooltipForNextFrame(this.font, Component.literal(shownCount() + "x " + index.labelFor(shown)), mx, my);
+				g.setTooltipForNextFrame(this.font, Component.literal(shownCount() + "x " + cellLabel(CustomRecipe.RESULT_SLOT, shown)), mx, my);
 			}
 		}
 		if (zone == Zone.GRID && gridSel == 9 && !dialogOpen) {
@@ -1069,12 +1167,18 @@ public class RecipeEditorScreen extends Screen {
 		if (grind()) {
 			drawGrindControls(g, mx, my);
 		}
+		if (scaleVisible() && minBox != null) {
+			drawScale(g, mx, my);
+		}
 		for (int box = 0; box < 4; box++) {
 			if (boxVisible(box)) {
 				potionBoxes[box].renderBox(g, this.font, mx, my);
 				if (potionBoxes[box].over(mx, my) && !potionBoxes[box].isOpen()) {
 					g.setTooltipForNextFrame(this.font, Component.translatable(box == 3 ? "craftings_control.editor.potion"
-							: "craftings_control.editor.potion.slot"), mx, my);
+							: "craftings_control.editor.potion.slot." + box), mx, my);
+				}
+				if (box < 3) {
+					g.text(this.font, String.valueOf(box + 1), panelX + 56, panelY + 64 + box * 17, Ui.TEXT_DARK, false);
 				}
 			}
 		}
@@ -1351,6 +1455,17 @@ public class RecipeEditorScreen extends Screen {
 		if (grindClick(mx, my, button == GLFW.GLFW_MOUSE_BUTTON_LEFT)) {
 			return true;
 		}
+		if (scaleVisible() && minBox != null) {
+			for (EditBox box : new EditBox[] {minBox, maxBox}) {
+				if (Ui.in(mx, my, box.getX(), box.getY(), box.getWidth(), box.getHeight())) {
+					setFocused(null);
+					unfocusScale();
+					box.setFocused(true);
+					box.mouseClicked(event, doubleClick);
+					return true;
+				}
+			}
+		}
 		if (picker != null && picker.click(mx, my)) {
 			return true;
 		}
@@ -1366,6 +1481,7 @@ public class RecipeEditorScreen extends Screen {
 		if (timeBox != null && timeBox.isFocused()) {
 			setFocused(null); // clicar fora do campo de tempo tira o foco dele
 		}
+		unfocusScale();
 
 		boolean left = button == GLFW.GLFW_MOUSE_BUTTON_LEFT;
 		boolean right = button == GLFW.GLFW_MOUSE_BUTTON_RIGHT;
@@ -1551,8 +1667,8 @@ public class RecipeEditorScreen extends Screen {
 		if (pickingMain) {
 			return true;
 		}
-		if (timeBox != null && timeBox.isFocused()) {
-			return timeBox.charTyped(event);
+		if (activeBox() != null) {
+			return activeBox().charTyped(event);
 		}
 		if (zone != Zone.SEARCH) {
 			// digitar em qualquer lugar leva para o campo de busca
@@ -1585,12 +1701,12 @@ public class RecipeEditorScreen extends Screen {
 			return true;
 		}
 
-		if (timeBox != null && timeBox.isFocused()) {
+		if (activeBox() != null) {
 			if (key == GLFW.GLFW_KEY_ESCAPE || key == GLFW.GLFW_KEY_ENTER || key == GLFW.GLFW_KEY_KP_ENTER || key == GLFW.GLFW_KEY_TAB) {
 				setZone(Zone.GRID);
 				return true;
 			}
-			return timeBox.keyPressed(event);
+			return activeBox().keyPressed(event);
 		}
 
 		if (key == GLFW.GLFW_KEY_TAB) {

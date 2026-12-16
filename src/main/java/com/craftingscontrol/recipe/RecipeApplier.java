@@ -155,21 +155,18 @@ public final class RecipeApplier {
 			}
 		}
 		GrindstoneRecipes.set(grindstone);
-		// receitas embutidas da mesa de flecheiro: as simples entram como receitas; as de flecha com efeito so ligam/desligam
-		boolean[] tipped = {true, true, true};
+		// receitas embutidas da mesa de flecheiro
 		for (FletchingRecipes.Builtin builtin : FletchingRecipes.builtins()) {
-			boolean on = !replaced.contains(builtin.origin()) && Presets.isRecipeEnabled(builtin.rule(), builtin.origin());
-			if (!Presets.isRecipeEnabled(builtin.rule(), builtin.origin())) {
+			if (replaced.contains(builtin.origin())) {
+				continue;
+			}
+			if (Presets.isRecipeEnabled(builtin.rule(), builtin.origin())) {
+				fletching.add(builtin.recipe());
+			} else {
 				disabled.add(builtin.origin());
 			}
-			int kind = FletchingRecipes.TIPPED_IDS.indexOf(builtin.origin());
-			if (kind >= 0) {
-				tipped[kind] = on;
-			} else if (on) {
-				fletching.add(builtin.recipe());
-			}
 		}
-		FletchingRecipes.set(fletching, tipped);
+		FletchingRecipes.set(fletching);
 		replaced.addAll(generated.replaced());
 		presets = List.copyOf(allPresets);
 		disabledPresets = Set.copyOf(disabled);

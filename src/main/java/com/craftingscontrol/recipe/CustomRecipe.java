@@ -18,7 +18,7 @@ import com.google.gson.JsonObject;
  * ou {@code "#minecraft:planks"} (tag de itens). O resultado e sempre um item.
  */
 public record CustomRecipe(String name, String id, boolean shapeless, List<String> cells, String result, int count,
-		String unlock, String replaces, Station station, int time, String extra) {
+		String unlock, String replaces, Station station, int time, String extra, int minCount, int maxCount) {
 	public static final int SIZE = 9;
 
 	public CustomRecipe {
@@ -39,9 +39,40 @@ public record CustomRecipe(String name, String id, boolean shapeless, List<Strin
 		shapeless = shapeless && station == Station.CRAFTING;
 		// pocoes escolhidas (so na mesa de flecheiro); ver potionAt
 		extra = station == Station.FLETCHING && extra != null ? extra.trim() : "";
+		// quantidade minima/maxima de crafts de uma vez (so onde ha escala: mesa, smithing, amolar em modo craft e flecheiro)
+		boolean scales = station == Station.CRAFTING || station == Station.SMITHING || station == Station.FLETCHING
+				|| station == Station.GRINDSTONE && (time & 3) == GRIND_CRAFT;
+		minCount = scales ? Math.max(1, Math.min(64, minCount)) : 1;
+		maxCount = scales ? Math.max(minCount, Math.min(64, maxCount)) : 1;
+	}
+
+	/** Com pocao escolhida; sem escala de quantidade (1 a 1). */
+	public CustomRecipe(String name, String id, boolean shapeless, List<String> cells, String result, int count,
+			String unlock, String replaces, Station station, int time, String extra) {
+		this(name, id, shapeless, cells, result, count, unlock, replaces, station, time, extra, 1, 1);
 	}
 
 	public static final String TIPPED_ARROW = "minecraft:tipped_arrow";
+	/** Valores especiais do campo de pocao: sem efeito e "igual ao outro lado" (padrao). */
+	public static final String POTION_NONE = "none";
+	public static final String POTION_AUTO = "auto";
+
+	/** Pocao do quadrado com o padrao aplicado: ausente = automatica. */
+	public String potionModeAt(int slot) {
+		String p = potionAt(slot);
+		return p.isEmpty() ? POTION_AUTO : p;
+	}
+
+	/** Mesmas pocoes escolhidas (ausente e "auto" contam como iguais) nos dois lados? */
+	public boolean samePotions(CustomRecipe other) {
+		for (int i = 0; i <= RESULT_SLOT; i++) {
+			if (!potionModeAt(i).equals(other.potionModeAt(i))) {
+				return false;
+			}
+		}
+		return true;
+	}
+
 	/** Posicao do resultado em {@link #potionAt}. */
 	public static final int RESULT_SLOT = 9;
 
@@ -81,7 +112,7 @@ public record CustomRecipe(String name, String id, boolean shapeless, List<Strin
 
 	public CustomRecipe(String name, String id, boolean shapeless, List<String> cells, String result, int count,
 			String unlock, String replaces, Station station, int time) {
-		this(name, id, shapeless, cells, result, count, unlock, replaces, station, time, "");
+		this(name, id, shapeless, cells, result, count, unlock, replaces, station, time, "", 1, 1);
 	}
 
 	/** Receita da mesa de trabalho com item principal e receita substituida. */
@@ -207,6 +238,8 @@ public record CustomRecipe(String name, String id, boolean shapeless, List<Strin
 		o.addProperty("station", station.id());
 		o.addProperty("time", time);
 		o.addProperty("extra", extra);
+		o.addProperty("min", minCount);
+		o.addProperty("max", maxCount);
 		return o;
 	}
 
@@ -227,6 +260,8 @@ public record CustomRecipe(String name, String id, boolean shapeless, List<Strin
 		Station station = Station.fromId(o.has("station") && !o.get("station").isJsonNull() ? o.get("station").getAsString() : null);
 		int time = o.has("time") && !o.get("time").isJsonNull() ? o.get("time").getAsInt() : 0;
 		String extra = o.has("extra") && !o.get("extra").isJsonNull() ? o.get("extra").getAsString() : "";
-		return new CustomRecipe(name, id, shapeless, cells, result, count, unlock, replaces, station, time, extra);
+		int min = o.has("min") && !o.get("min").isJsonNull() ? o.get("min").getAsInt() : 1;
+		int max = o.has("max") && !o.get("max").isJsonNull() ? o.get("max").getAsInt() : 1;
+		return new CustomRecipe(name, id, shapeless, cells, result, count, unlock, replaces, station, time, extra, min, max);
 	}
 }

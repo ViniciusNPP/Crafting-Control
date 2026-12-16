@@ -84,5 +84,13 @@
   "container.craftings_control.fletching": "Fletching",
   "craftings_control.station.fletching": "Fletching table",
   "craftings_control.editor.potion": "Potion effect of the result",
-  "craftings_control.editor.potion.slot": "Potion effect of this item"
+  "craftings_control.editor.potion.slot": "Potion effect of this item",
+  "craftings_control.potion.none": "None",
+  "craftings_control.potion.auto": "Automatic",
+  "craftings_control.editor.min": "Min.",
+  "craftings_control.editor.max": "Max.",
+  "craftings_control.editor.scale.tip": "Crafts at once: the smallest stack of the ingredients that stack (others use 1), from Min. to Max. Each craft gives the result amount.",
+  "craftings_control.editor.potion.slot.0": "Potion effect of the top item",
+  "craftings_control.editor.potion.slot.1": "Potion effect of the middle item",
+  "craftings_control.editor.potion.slot.2": "Potion effect of the bottom item"
 }
