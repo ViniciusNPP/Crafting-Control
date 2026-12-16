@@ -105,6 +105,8 @@ public class RecipeEditorScreen extends Screen {
 	private final String[] potions = new String[CustomRecipe.SIZE + 1];
 	/** Campos: 0-2 = ingredientes, 3 = resultado. */
 	private final @Nullable PotionBox[] potionBoxes = new PotionBox[4];
+	/** Campos de efeito de ingrediente com que o layout foi montado. */
+	private int builtRows;
 	private @Nullable OptionBox modeBox;
 	private @Nullable OptionBox passBox;
 	private static final int[] MODE_ORDER = {CustomRecipe.GRIND_REPAIR, CustomRecipe.GRIND_DISENCHANT, CustomRecipe.GRIND_CRAFT};
@@ -308,7 +310,47 @@ public class RecipeEditorScreen extends Screen {
 		return CustomRecipe.encodePotions(chosen);
 	}
 
+	/** Quantos campos de efeito de ingrediente aparecem agora (um por quadrado de craft com poção). */
+	private int potionRows() {
+		int n = 0;
+		for (int slot = 0; slot < 3; slot++) {
+			if (potionSlot(slot)) {
+				n++;
+			}
+		}
+		return n;
+	}
+
+	/** Linha (a partir de 0) do campo de efeito do quadrado entre os que aparecem: eles ficam juntos, sem buracos. */
+	private int potionRowOf(int slot) {
+		int n = 0;
+		for (int i = 0; i < slot; i++) {
+			if (potionSlot(i)) {
+				n++;
+			}
+		}
+		return n;
+	}
+
+	/** Altura do painel da mesa de flecheiro: campos de efeito + 10 px + linha Min./Max. */
+	private int fletchPanelH() {
+		int rows = potionRows();
+		int fieldsBottom = rows == 0 ? 70 : 60 + rows * 17 - 3;
+		return fieldsBottom + 10 + 20;
+	}
+
+	@Override
+	public void tick() {
+		super.tick();
+		if (fletch() && potionRows() != builtRows) {
+			double keep = scroll;
+			rebuildWidgets(); // o painel muda de altura quando aparece ou some um campo de efeito
+			scroll = keep;
+		}
+	}
+
 	private void createPotionWidgets() {
+		builtRows = potionRows();
 		Arrays.fill(potionBoxes, null);
 		PotionBox.reset();
 		if (!fletch()) {
@@ -317,7 +359,7 @@ public class RecipeEditorScreen extends Screen {
 		for (int box = 0; box < 4; box++) {
 			int slot = boxSlot(box);
 			int bx = box == 3 ? resultX() + 32 : panelX + 66;
-			int by = box == 3 ? resultY() + 5 : panelY + 60 + box * 17;
+			int by = box == 3 ? resultY() + 5 : panelY + 60 + potionRowOf(box) * 17;
 			potionBoxes[box] = new PotionBox(bx, by, 58, 16, this.height, potionOf(slot), id -> potions[slot] = id);
 		}
 	}
@@ -597,7 +639,7 @@ public class RecipeEditorScreen extends Screen {
 			case CRAFTING -> 188;
 			case SMITHING -> 168;
 			case GRINDSTONE -> 200;
-			case FLETCHING -> 226;
+			case FLETCHING -> 208;
 			default -> 124;
 		};
 	}
@@ -607,7 +649,7 @@ public class RecipeEditorScreen extends Screen {
 			case CRAFTING -> 104;
 			case SMITHING -> 86;
 			case GRINDSTONE -> 94;
-			case FLETCHING -> 134;
+			case FLETCHING -> fletchPanelH();
 			default -> 78;
 		};
 	}
@@ -1185,7 +1227,7 @@ public class RecipeEditorScreen extends Screen {
 							: "craftings_control.editor.potion.slot." + box), mx, my);
 				}
 				if (box < 3) {
-					g.text(this.font, String.valueOf(box + 1), panelX + 56, panelY + 64 + box * 17, Ui.TEXT_DARK, false);
+					g.text(this.font, String.valueOf(box + 1), panelX + 56, panelY + 64 + potionRowOf(box) * 17, Ui.TEXT_DARK, false);
 				}
 			}
 		}

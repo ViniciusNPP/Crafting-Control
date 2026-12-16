@@ -105,12 +105,18 @@ public final class RecipeCatalog {
 			for (RecipeHolder<?> holder : group) {
 				if (id(holder).equals(recipe.replaces())) {
 					JsonObject entry = convert(ops, holder);
-					return entry != null && entry.get("editable").getAsBoolean() && recipe.minCount() == 1 && recipe.maxCount() == 1
-							&& sameCrafting(CustomRecipe.fromJson(entry), recipe);
+					return entry != null && entry.get("editable").getAsBoolean() && recipe.minCount() == origRange(recipe.replaces())[0]
+							&& recipe.maxCount() == origRange(recipe.replaces())[1] && sameCrafting(CustomRecipe.fromJson(entry), recipe);
 				}
 			}
 		}
 		return false;
+	}
+
+	/** Min./Max. da receita original (1 a 1, salvo a pre-pronta que escala). */
+	private static int[] origRange(String id) {
+		int[] range = Presets.range(id);
+		return range == null ? new int[] {1, 1} : range;
 	}
 
 	private static String id(RecipeHolder<?> holder) {
@@ -287,8 +293,9 @@ public final class RecipeCatalog {
 		boolean preset = RecipeApplier.isPreset(holder);
 		String namespace = holder.id().identifier().getNamespace();
 		String source = preset ? "mod" : "minecraft".equals(namespace) ? "vanilla" : "other";
+		int[] range = Presets.range(origin);
 		CustomRecipe recipe = new CustomRecipe("", CustomRecipe.makeId(origin.replace(':', '_')), shapeless, cells, result, count,
-				"", "", station, time);
+				"", "", station, time, "", range == null ? 1 : range[0], range == null ? 1 : range[1]);
 		JsonObject o = recipe.toJson();
 		o.addProperty("source", source);
 		o.addProperty("editable", editable && recipe.hasIngredient());

@@ -147,6 +147,10 @@ public final class RecipeApplier {
 			} else if (!replaced.contains(id)) {
 				mine.add(gen.holder());
 				newActive.add(new Active(gen.holder(), gen.unlock()));
+				int[] range = Presets.range(id);
+				if (range != null) {
+					scaling.put(gen.holder().value(), range);
+				}
 			}
 		}
 		// receitas embutidas da pedra de amolar (nao sao receitas do jogo, entao nao passam pelo gerador)

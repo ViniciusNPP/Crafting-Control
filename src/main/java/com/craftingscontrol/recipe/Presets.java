@@ -47,6 +47,13 @@ import com.craftingscontrol.CraftingsControl;
  */
 public final class Presets {
 	/** {@code enabled=false}: o jogador desligou esta receita (continua listada, mas nao vale no jogo). */
+	private static final String CLEANING_NAME = "all";
+
+	/** Min./Max. de crafts de uma pre-pronta que escala (so a de limpar flechas); {@code null} se nao escala. */
+	public static int @Nullable [] range(String recipeId) {
+		return recipeId.equals(CraftingsControl.id(PATH_PREFIX + "arrow_cleaning/" + CLEANING_NAME).toString()) ? new int[] {1, 16} : null;
+	}
+
 	public record Gen(RecipeHolder<?> holder, String unlock, boolean enabled) {
 	}
 
@@ -326,15 +333,8 @@ public final class Presets {
 					|| !has("minecraft:spectral_arrow") || !has("minecraft:arrow")) {
 				return;
 			}
-			String special = "#minecraft:arrows";
-			for (int k = 1; k <= 8; k++) {
-				Object[] ing = new Object[k + 1];
-				ing[0] = "minecraft:water_bucket";
-				for (int i = 1; i <= k; i++) {
-					ing[i] = special;
-				}
-				add("arrow_cleaning", "k" + k, shapeless("minecraft:arrow", k, ing), "minecraft:tipped_arrow");
-			}
+			// uma receita so: balde de agua + flechas; o Min./Max. (1 a 16) faz o resto (ver range)
+			add("arrow_cleaning", CLEANING_NAME, shapeless("minecraft:arrow", 1, "minecraft:water_bucket", "#minecraft:arrows"), "minecraft:tipped_arrow");
 		}
 
 		void simple() {

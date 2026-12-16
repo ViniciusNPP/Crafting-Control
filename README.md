@@ -1,4 +1,4 @@
-# Craftings control (Fabric, Minecraft 26.2) — v1.4.4
+# Craftings control (Fabric, Minecraft 26.2) — v1.4.5
 
 Crie e edite receitas da **mesa de trabalho** dentro do jogo, com uma interface visual, sem datapacks e **sem `/reload`**.
 
@@ -144,3 +144,7 @@ Geradas automaticamente a partir dos itens registrados (vanilla e mods que sigam
   - O crafter não usa Min./Max.
 - **Layout**: os campos Min./Max. ficam na parte de baixo do painel, centralizados com a seta, em todos os layouts. Tooltip: "Minimum and maximum craft of the recipe".
 - **Pedra de amolar**: o texto dos campos expansores é cortado para caber; tooltips novos por opção (repair, disenchant, craft, all, top, down), também ao passar o mouse sobre as opções com o campo aberto.
+
+## 1.4.5
+- **Mesa de flecheiro (layout)**: os campos de efeito dos ingredientes ficam juntos (sem buracos) embaixo da seta, e a linha Min./Max. fica 10 px abaixo do último campo de efeito (ou dos quadrados, se não houver poção). O painel muda de altura conforme aparecem ou somem campos. O campo de efeito do resultado agora tem a mesma margem à direita que os quadrados têm à esquerda (14 px).
+- **Limpar flechas**: as 8 receitas `arrow_cleaning` (1 a 8 flechas) viram uma só, com `#minecraft:arrows` e balde de água, Min. 1 e Max. 16 (id `arrow_cleaning/all`). Receitas pré-prontas agora podem ter Min./Max.
