@@ -21,9 +21,11 @@ import net.minecraft.resources.Identifier;
 import net.minecraft.tags.TagKey;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 
 import com.craftingscontrol.client.ClientState;
 import com.craftingscontrol.fletching.FletchingRecipes;
+import com.craftingscontrol.recipe.Attrs;
 import com.craftingscontrol.recipe.CustomRecipe;
 import com.craftingscontrol.recipe.Station;
 
@@ -104,9 +106,16 @@ public class RecipeEditorScreen extends Screen {
 	// Mesa de flecheiro: pocao da flecha com efeito
 	private final String[] potions = new String[CustomRecipe.SIZE + 1];
 	/** Campos: 0-2 = ingredientes, 3 = resultado. */
-	private final @Nullable PotionBox[] potionBoxes = new PotionBox[4];
+	private final String[] enchants = new String[CustomRecipe.SIZE + 1];
+	private @Nullable AttrPanel panel;
+	private boolean altDown;
+	private boolean ctrlDown;
+	private boolean cDown;
+	/** Item pego com Ctrl + C + clique: leva o efeito e os encantamentos do quadrado de origem. */
+	private boolean heldCopy;
+	private String heldPotion = "";
+	private String heldEnchants = "";
 	/** Campos de efeito de ingrediente com que o layout foi montado. */
-	private int builtRows;
 	private @Nullable OptionBox modeBox;
 	private @Nullable OptionBox passBox;
 	private static final int[] MODE_ORDER = {CustomRecipe.GRIND_REPAIR, CustomRecipe.GRIND_DISENCHANT, CustomRecipe.GRIND_CRAFT};
@@ -155,6 +164,7 @@ public class RecipeEditorScreen extends Screen {
 			maxText = String.valueOf(editing.maxCount());
 			for (int i = 0; i < potions.length; i++) {
 				potions[i] = editing.potionAt(i);
+				enchants[i] = String.join(",", editing.enchantsAt(i));
 			}
 		}
 		Arrays.fill(cells, "");
@@ -264,16 +274,28 @@ public class RecipeEditorScreen extends Screen {
 		return potions[slot] == null || potions[slot].isEmpty() ? CustomRecipe.POTION_AUTO : potions[slot];
 	}
 
-	/** O quadrado (0-2 ingredientes, 9 resultado) tem uma pocao ou flecha com efeito, que pede o campo de efeito? */
+	private String slotItem(int slot) {
+		return slot == CustomRecipe.RESULT_SLOT ? shownResult() : cells[slot];
+	}
+
+	/** O item do quadrado aceita um efeito de pocao (pocoes e flecha com efeito)? */
+	private boolean canEffect(int slot) {
+		String id = slotItem(slot);
+		return !id.isEmpty() && Attrs.takesEffect(id);
+	}
+
+	/** Todo item (nao tag) aceita encantamentos; o resultado automatico da pedra de amolar nao. */
+	private boolean canEnchant(int slot) {
+		String id = slotItem(slot);
+		return !id.isEmpty() && !CustomRecipe.isTag(id) && !(slot == CustomRecipe.RESULT_SLOT && autoResult());
+	}
+
 	private boolean potionSlot(int slot) {
-		if (!fletch()) {
-			return false;
-		}
-		if (slot == CustomRecipe.RESULT_SLOT) {
-			String r = shownResult();
-			return r.equals(CustomRecipe.TIPPED_ARROW) || CustomRecipe.isPotionCell(r);
-		}
-		return CustomRecipe.isPotionCell(cells[slot]);
+		return canEffect(slot);
+	}
+
+	private List<String> enchantsOf(int slot) {
+		return enchants[slot] == null ? List.of() : Attrs.split(enchants[slot]);
 	}
 
 	private String potionLabel(int slot) {
@@ -281,118 +303,168 @@ public class RecipeEditorScreen extends Screen {
 		if (mode.equals(CustomRecipe.POTION_AUTO)) {
 			return "";
 		}
-		String name = mode.equals(CustomRecipe.POTION_NONE) ? Component.translatable("craftings_control.potion.none").getString()
-				: mode.substring(mode.indexOf(':') + 1).replace('_', ' ');
+		String name;
+		if (mode.equals(CustomRecipe.POTION_NONE)) {
+			name = Component.translatable("craftings_control.potion.none").getString();
+		} else if (Attrs.isFx(mode)) {
+			Attrs.FxEntry e = Attrs.fxEntry(mode);
+			name = e != null ? e.name().getString() : mode;
+		} else {
+			name = mode.substring(mode.indexOf(':') + 1).replace('_', ' ');
+		}
 		return " (" + name + ")";
 	}
 
-	/** Nome do item do quadrado, com o efeito da pocao quando houver campo de efeito. */
+	/** Nome do item do quadrado, com o efeito e (segurando Ctrl) os encantamentos escolhidos. */
 	private String cellLabel(int slot, String id) {
-		return index.labelFor(id) + (potionSlot(slot) ? potionLabel(slot) : "");
-	}
-
-	private int boxSlot(int box) {
-		return box == 3 ? CustomRecipe.RESULT_SLOT : box;
-	}
-
-	private boolean boxVisible(int box) {
-		return potionBoxes[box] != null && potionSlot(boxSlot(box));
-	}
-
-	private String potionExtra() {
-		String[] chosen = new String[potions.length];
-		Arrays.fill(chosen, "");
-		for (int box = 0; box < 4; box++) {
-			if (boxVisible(box)) {
-				chosen[boxSlot(box)] = potionOf(boxSlot(box));
+		StringBuilder sb = new StringBuilder(index.labelFor(id));
+		if (potionSlot(slot)) {
+			sb.append(potionLabel(slot));
+		}
+		if (ctrlDown) {
+			for (String t : enchantsOf(slot)) {
+				sb.append("\n\u2022 ").append(AttrPanel.enchantText(t));
 			}
 		}
-		return CustomRecipe.encodePotions(chosen);
+		return sb.toString();
 	}
 
-	/** Quantos campos de efeito de ingrediente aparecem agora (um por quadrado de craft com poção). */
-	private int potionRows() {
-		int n = 0;
-		for (int slot = 0; slot < 3; slot++) {
-			if (potionSlot(slot)) {
-				n++;
+	/** Efeitos e encantamentos escolhidos, no formato do campo "extra" da receita. */
+	private String attrExtra() {
+		String[] p = new String[CustomRecipe.SIZE + 1];
+		String[] e = new String[CustomRecipe.SIZE + 1];
+		Arrays.fill(p, "");
+		Arrays.fill(e, "");
+		for (int slot = 0; slot < p.length; slot++) {
+			if (slotItem(slot).isEmpty()) {
+				continue;
+			}
+			if (canEffect(slot) && !potionOf(slot).equals(CustomRecipe.POTION_AUTO)) {
+				p[slot] = potionOf(slot);
+			}
+			if (canEnchant(slot)) {
+				e[slot] = enchants[slot] == null ? "" : enchants[slot];
 			}
 		}
-		return n;
+		return CustomRecipe.encodeAttrs(p, e);
 	}
 
-	/** Linha (a partir de 0) do campo de efeito do quadrado entre os que aparecem: eles ficam juntos, sem buracos. */
-	private int potionRowOf(int slot) {
-		int n = 0;
-		for (int i = 0; i < slot; i++) {
-			if (potionSlot(i)) {
-				n++;
-			}
-		}
-		return n;
-	}
-
-	/** Altura do painel da mesa de flecheiro: campos de efeito + 10 px + linha Min./Max. */
+	/** Altura do painel da mesa de flecheiro: quadrados, setas e a linha Min./Max. */
 	private int fletchPanelH() {
-		int rows = potionRows();
-		int fieldsBottom = rows == 0 ? 70 : 60 + rows * 17 - 3;
-		return fieldsBottom + 10 + 20;
+		return 100;
 	}
 
-	@Override
-	public void tick() {
-		super.tick();
-		if (fletch() && potionRows() != builtRows) {
-			double keep = scroll;
-			rebuildWidgets(); // o painel muda de altura quando aparece ou some um campo de efeito
-			scroll = keep;
-		}
-	}
-
-	private void createPotionWidgets() {
-		builtRows = potionRows();
-		Arrays.fill(potionBoxes, null);
-		PotionBox.reset();
-		if (!fletch()) {
-			return;
-		}
-		for (int box = 0; box < 4; box++) {
-			int slot = boxSlot(box);
-			int bx = box == 3 ? resultX() + 32 : panelX + 66;
-			int by = box == 3 ? resultY() + 5 : panelY + 60 + potionRowOf(box) * 17;
-			potionBoxes[box] = new PotionBox(bx, by, 58, 16, this.height, potionOf(slot), id -> potions[slot] = id);
-		}
-	}
-
-	/** Um campo aberto tem prioridade nos cliques. */
-	private boolean potionClick(double mx, double my) {
-		for (int box = 0; box < 4; box++) {
-			if (boxVisible(box) && potionBoxes[box].isOpen()) {
-				return potionBoxes[box].click(mx, my);
-			}
-		}
-		for (int box = 0; box < 4; box++) {
-			if (boxVisible(box) && potionBoxes[box].click(mx, my)) {
-				return true;
-			}
-		}
-		return false;
-	}
-
-	/** Icone de um item com a pocao escolhida (quadrado 0-2 ou 9); sem pocao, o icone normal. */
+	/** Icone de um item com o efeito e os encantamentos escolhidos (quadrado 0-8 ou 9); sem nada, o icone normal. */
 	private ItemStack iconWithPotion(String id, int slot) {
-		if (potionSlot(slot) && !CustomRecipe.isTag(id)) {
-			ItemStack stack = FletchingRecipes.stackOf(id, potionOf(slot), 1);
-			if (stack != null) {
-				return stack;
-			}
+		if (CustomRecipe.isTag(id)) {
+			return iconFor(id);
 		}
-		return iconFor(id);
+		ItemStack stack = potionSlot(slot) ? FletchingRecipes.stackOf(id, potionOf(slot), 1) : null;
+		if (stack == null) {
+			stack = iconFor(id).copy();
+		}
+		List<String> list = enchantsOf(slot);
+		if (!list.isEmpty() && this.minecraft != null && this.minecraft.level != null) {
+			Attrs.applyEnchants(list, stack, this.minecraft.level.registryAccess());
+		}
+		return stack;
 	}
 
-	/** Icone do resultado; pocoes e flecha com efeito mostram a pocao escolhida. */
+	/** Icone do resultado; efeito e encantamentos escolhidos aparecem nele. */
 	private ItemStack resultIcon(String id) {
 		return iconWithPotion(id, CustomRecipe.RESULT_SLOT);
+	}
+
+	// ---------------------------------------------------------------- atalhos de efeito e encantamento
+
+	private void trackKey(int key, boolean down) {
+		if (key == GLFW.GLFW_KEY_LEFT_ALT || key == GLFW.GLFW_KEY_RIGHT_ALT) {
+			altDown = down;
+		} else if (key == GLFW.GLFW_KEY_LEFT_CONTROL || key == GLFW.GLFW_KEY_RIGHT_CONTROL) {
+			ctrlDown = down;
+		} else if (key == GLFW.GLFW_KEY_C) {
+			cDown = down;
+		}
+	}
+
+	/** Quadrado de craft (0-8) ou resultado (9) sob o mouse com um item; -1 se nenhum. */
+	private int attrSlotAt(double mx, double my) {
+		int slot = gridSlotAt(mx, my);
+		if (slot < 0 && Ui.in(mx, my, resultX(), resultY(), 26, 26)) {
+			slot = CustomRecipe.RESULT_SLOT;
+		}
+		return slot >= 0 && !slotItem(slot).isEmpty() ? slot : -1;
+	}
+
+	private boolean panelBlocks(int mx, int my) {
+		return panel != null && panel.over(mx, my);
+	}
+
+	private void openPanel(int slot, AttrPanel.Mode mode) {
+		boolean effect = canEffect(slot);
+		boolean enchant = canEnchant(slot);
+		if (!effect && !enchant) {
+			say("craftings_control.status.no_attrs");
+			return;
+		}
+		boolean result = slot == CustomRecipe.RESULT_SLOT;
+		int ax = result ? resultX() + 30 : slotX(slot) + 22;
+		int ay = result ? resultY() : slotY(slot);
+		panel = new AttrPanel(ax, ay, this.width, this.height, mode, effect, enchant, fletch(),
+				potions[slot] == null ? "" : potions[slot], enchantsOf(slot),
+				token -> potions[slot] = token.equals(CustomRecipe.POTION_AUTO) || token.equals(CustomRecipe.POTION_NONE) && !fletch() ? "" : token,
+				list -> enchants[slot] = String.join(",", list));
+	}
+
+	/** Ctrl + C + clique: pega o item do quadrado com o efeito e os encantamentos dele. */
+	private boolean copyFrom(int slot) {
+		SearchEntry entry = index.entryFor(slotItem(slot));
+		if (entry == null) {
+			return false;
+		}
+		held = entry;
+		heldCopy = true;
+		heldPotion = potions[slot] == null ? "" : potions[slot];
+		heldEnchants = enchants[slot] == null ? "" : enchants[slot];
+		return true;
+	}
+
+	private void drawBubbles(GuiGraphicsExtractor g, int x, int y) {
+		g.fill(x + 1, y + 3, x + 4, y + 6, 0xFFFF55FF);
+		g.fill(x + 4, y + 1, x + 7, y + 4, 0xFF55FFFF);
+		g.fill(x + 4, y + 5, x + 7, y + 8, 0xFFFFFF55);
+	}
+
+	private void drawMini(GuiGraphicsExtractor g, ItemStack stack, int x, int y) {
+		g.pose().pushMatrix();
+		g.pose().translate(x, y);
+		g.pose().scale(0.5f, 0.5f);
+		g.fakeItem(stack, 0, 0);
+		g.pose().popMatrix();
+	}
+
+	/** Icones de atalho (Alt: bolhas, Ctrl: livro) embaixo a direita e o que foi escolhido em cima a direita. */
+	private void drawAttrBadges(GuiGraphicsExtractor g, int sx, int sy, int size, int slot) {
+		if (slotItem(slot).isEmpty()) {
+			return;
+		}
+		if (altDown && canEffect(slot)) {
+			drawBubbles(g, sx + size - 9, sy + size - 9);
+		}
+		if (ctrlDown && canEnchant(slot)) {
+			drawMini(g, new ItemStack(Items.ENCHANTED_BOOK), sx + size - 9, sy + size - 9);
+		}
+		int right = sx + size - 9;
+		if (canEffect(slot) && !potionOf(slot).equals(CustomRecipe.POTION_AUTO) && !potionOf(slot).equals(CustomRecipe.POTION_NONE)) {
+			ItemStack potion = FletchingRecipes.stackOf("minecraft:potion", potionOf(slot), 1);
+			if (potion != null) {
+				drawMini(g, potion, right, sy + 1);
+				right -= 8;
+			}
+		}
+		if (!enchantsOf(slot).isEmpty()) {
+			drawMini(g, new ItemStack(Items.ENCHANTED_BOOK), right, sy + 1);
+		}
 	}
 
 	/** Reparar e desencantar nao escolhem o resultado: ele sai do que esta nos quadrados. */
@@ -598,7 +670,8 @@ public class RecipeEditorScreen extends Screen {
 		addRenderableWidget(backButton);
 
 		createGrindWidgets();
-		createPotionWidgets();
+		AttrPanel.reset();
+		panel = null;
 		createScaleWidgets();
 		timeBox = null;
 		if (station.cooking()) {
@@ -727,6 +800,8 @@ public class RecipeEditorScreen extends Screen {
 
 	private void clearAll() {
 		Arrays.fill(cells, "");
+		Arrays.fill(potions, "");
+		Arrays.fill(enchants, "");
 		resultId = "";
 		resultCount = 0;
 		forceCells();
@@ -743,9 +818,19 @@ public class RecipeEditorScreen extends Screen {
 		}
 		if (held == null) {
 			cells[i] = "";
+			potions[i] = "";
+			enchants[i] = "";
 			return;
 		}
+		boolean same = held.id().equals(cells[i]);
 		cells[i] = held.id();
+		if (heldCopy) {
+			potions[i] = heldPotion;
+			enchants[i] = heldEnchants;
+		} else if (!same) {
+			potions[i] = "";
+			enchants[i] = "";
+		}
 	}
 
 	private void removeCell(int i) {
@@ -753,6 +838,8 @@ public class RecipeEditorScreen extends Screen {
 			return;
 		}
 		cells[i] = "";
+		potions[i] = "";
+		enchants[i] = "";
 	}
 
 	private int maxResultCount(String id) {
@@ -776,6 +863,13 @@ public class RecipeEditorScreen extends Screen {
 			say("craftings_control.status.pick_first");
 			return;
 		}
+		if (heldCopy && held != null) {
+			potions[CustomRecipe.RESULT_SLOT] = heldPotion;
+			enchants[CustomRecipe.RESULT_SLOT] = heldEnchants;
+		} else if (!target.equals(resultId)) {
+			potions[CustomRecipe.RESULT_SLOT] = "";
+			enchants[CustomRecipe.RESULT_SLOT] = "";
+		}
 		if (!target.equals(resultId)) {
 			resultId = target;
 			resultCount = 1;
@@ -792,6 +886,8 @@ public class RecipeEditorScreen extends Screen {
 		if (resultCount <= 0) {
 			resultId = "";
 			resultCount = 0;
+			potions[CustomRecipe.RESULT_SLOT] = "";
+			enchants[CustomRecipe.RESULT_SLOT] = "";
 		}
 	}
 
@@ -800,6 +896,9 @@ public class RecipeEditorScreen extends Screen {
 			return;
 		}
 		held = filtered.get(idx);
+		heldCopy = false;
+		heldPotion = "";
+		heldEnchants = "";
 		resultSel = idx;
 	}
 
@@ -868,7 +967,7 @@ public class RecipeEditorScreen extends Screen {
 		String overrides = editing != null ? editing.replaces() : "";
 		forceCells();
 		CustomRecipe recipe = new CustomRecipe(name, id, shapeless, List.of(cells), shownResult(), shownCount(), unlock, overrides,
-				station, cookTicks(), potionExtra(), minValue(), maxValue());
+				station, cookTicks(), attrExtra(), minValue(), maxValue());
 		String replaces = editing != null && stored && !editing.id().equals(id) ? editing.id() : "";
 		ClientState.save(recipe, replaces);
 		closeDialog();
@@ -1099,18 +1198,18 @@ public class RecipeEditorScreen extends Screen {
 			picker.render(g, this.font, mouseX, mouseY);
 		}
 
-		if (!dialogOpen && !pickingMain) {
-			for (int box = 0; box < 4; box++) {
-				if (boxVisible(box)) {
-					potionBoxes[box].renderList(g, this.font, mouseX, mouseY);
-				}
-			}
-		}
 		if (modeBox != null && !dialogOpen && !pickingMain) {
 			modeBox.renderList(g, this.font, mouseX, mouseY);
 		}
 		if (passBox != null && grindMode == CustomRecipe.GRIND_DISENCHANT && !dialogOpen && !pickingMain) {
 			passBox.renderList(g, this.font, mouseX, mouseY);
+		}
+		if (panel != null && !dialogOpen && !pickingMain) {
+			panel.render(g, this.font, mouseX, mouseY);
+			Component tip = panel.tooltip(mouseX, mouseY);
+			if (tip != null) {
+				g.setTooltipForNextFrame(this.font, tip, mouseX, mouseY);
+			}
 		}
 		if (!locked && held != null) {
 			g.fakeItem(held.icon(), mouseX - 8, mouseY - 8);
@@ -1163,9 +1262,12 @@ public class RecipeEditorScreen extends Screen {
 			int sy = slotY(i);
 			Ui.slot(g, sx, sy, 18);
 			if (!cells[i].isEmpty()) {
-				g.fakeItem(i < 3 && fletch() ? iconWithPotion(cells[i], i) : iconFor(cells[i]), sx + 1, sy + 1);
+				g.fakeItem(iconWithPotion(cells[i], i), sx + 1, sy + 1);
 				if (CustomRecipe.isTag(cells[i])) {
 					g.text(this.font, "#", sx + 11, sy + 9, Ui.AQUA, true);
+				}
+				if (!panelBlocks(mx, my)) {
+					drawAttrBadges(g, sx, sy, 18, i);
 				}
 			}
 			boolean hover = Ui.in(mx, my, sx, sy, 18, 18);
@@ -1190,6 +1292,7 @@ public class RecipeEditorScreen extends Screen {
 			ItemStack icon = resultIcon(shown);
 			g.fakeItem(icon, rx + 5, ry + 5);
 			g.itemDecorations(this.font, icon, rx + 5, ry + 5, shownCount() > 1 ? String.valueOf(shownCount()) : null);
+			drawAttrBadges(g, rx, ry, 26, CustomRecipe.RESULT_SLOT);
 		}
 		if (autoResult()) {
 			g.fill(rx + 1, ry + 1, rx + 25, ry + 25, 0x50000000); // resultado automatico: escurecido, nao se edita
@@ -1218,18 +1321,6 @@ public class RecipeEditorScreen extends Screen {
 		}
 		if (scaleVisible() && minBox != null) {
 			drawScale(g, mx, my);
-		}
-		for (int box = 0; box < 4; box++) {
-			if (boxVisible(box)) {
-				potionBoxes[box].renderBox(g, this.font, mx, my);
-				if (potionBoxes[box].over(mx, my) && !potionBoxes[box].isOpen()) {
-					g.setTooltipForNextFrame(this.font, Component.translatable(box == 3 ? "craftings_control.editor.potion"
-							: "craftings_control.editor.potion.slot." + box), mx, my);
-				}
-				if (box < 3) {
-					g.text(this.font, String.valueOf(box + 1), panelX + 56, panelY + 64 + potionRowOf(box) * 17, Ui.TEXT_DARK, false);
-				}
-			}
 		}
 		if (station != Station.CRAFTING) {
 			return;
@@ -1498,8 +1589,22 @@ public class RecipeEditorScreen extends Screen {
 		double my = event.y();
 		int button = event.button();
 
-		if (potionClick(mx, my)) {
+		if (panel != null) {
+			if (!panel.click(mx, my)) {
+				panel = null; // clicar fora fecha o painel
+			}
 			return true;
+		}
+		if (button == GLFW.GLFW_MOUSE_BUTTON_LEFT && (altDown || ctrlDown)) {
+			int attr = attrSlotAt(mx, my);
+			if (attr >= 0) {
+				if (ctrlDown && cDown) {
+					copyFrom(attr);
+				} else {
+					openPanel(attr, altDown ? AttrPanel.Mode.EFFECT : AttrPanel.Mode.ENCHANT);
+				}
+				return true;
+			}
 		}
 		if (grindClick(mx, my, button == GLFW.GLFW_MOUSE_BUTTON_LEFT)) {
 			return true;
@@ -1589,6 +1694,7 @@ public class RecipeEditorScreen extends Screen {
 		if (right) {
 			// botao direito fora da grade/resultado: desseleciona o item
 			held = null;
+			heldCopy = false;
 			return true;
 		}
 		return false;
@@ -1605,10 +1711,8 @@ public class RecipeEditorScreen extends Screen {
 
 	@Override
 	public boolean mouseDragged(MouseButtonEvent event, double dx, double dy) {
-		for (int box = 0; box < 4; box++) {
-			if (potionBoxes[box] != null && potionBoxes[box].drag(event.y())) {
-				return true;
-			}
+		if (panel != null && panel.drag(event.y())) {
+			return true;
 		}
 		if (draggingScroll) {
 			scrollToMouse(event.y());
@@ -1637,10 +1741,8 @@ public class RecipeEditorScreen extends Screen {
 		draggingScroll = false;
 		dragMode = 0;
 		holdResult = 0;
-		for (PotionBox box : potionBoxes) {
-			if (box != null) {
-				box.release();
-			}
+		if (panel != null) {
+			panel.release();
 		}
 		return super.mouseReleased(event);
 	}
@@ -1650,10 +1752,9 @@ public class RecipeEditorScreen extends Screen {
 		if (dialogOpen || pickingMain) {
 			return true;
 		}
-		for (int box = 0; box < 4; box++) {
-			if (boxVisible(box) && potionBoxes[box].scrolled(mx, my, scrollY)) {
-				return true;
-			}
+		if (panel != null) {
+			panel.scrolled(mx, my, scrollY);
+			return true;
 		}
 		if (Ui.in(mx, my, listX, listY, listW, listH) || zone == Zone.RESULTS) {
 			scroll = Math.max(0, Math.min(maxScroll(), scroll - scrollY * rowH()));
@@ -1710,6 +1811,10 @@ public class RecipeEditorScreen extends Screen {
 
 	@Override
 	public boolean charTyped(CharacterEvent event) {
+		if (panel != null) {
+			panel.type(Character.toString(event.codepoint()));
+			return true;
+		}
 		if (dialogOpen) {
 			return nameBox != null && nameBox.charTyped(event);
 		}
@@ -1727,8 +1832,23 @@ public class RecipeEditorScreen extends Screen {
 	}
 
 	@Override
+	public boolean keyReleased(KeyEvent event) {
+		trackKey(event.key(), false);
+		return super.keyReleased(event);
+	}
+
+	@Override
 	public boolean keyPressed(KeyEvent event) {
 		int key = event.key();
+		trackKey(key, true);
+		if (panel != null) {
+			if (key == GLFW.GLFW_KEY_ESCAPE) {
+				panel = null;
+			} else if (key == GLFW.GLFW_KEY_BACKSPACE) {
+				panel.backspace();
+			}
+			return true;
+		}
 		if (pickingMain) {
 			if (key == GLFW.GLFW_KEY_ESCAPE) {
 				pickingMain = false;

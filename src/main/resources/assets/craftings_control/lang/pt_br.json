@@ -95,5 +95,11 @@
   "craftings_control.editor.potion.slot.2": "Efeito da poção do item de baixo",
   "craftings_control.grind.pass.all.tip": "Passa todos os encantamentos",
   "craftings_control.grind.pass.top.tip": "Passa o encantamento do topo",
-  "craftings_control.grind.pass.down.tip": "Passa o encantamento debaixo"
+  "craftings_control.grind.pass.down.tip": "Passa o encantamento debaixo",
+  "craftings_control.attr.effects": "Efeitos de poção",
+  "craftings_control.attr.noeffects": "Este item não aceita efeito de poção",
+  "craftings_control.attr.enchants": "Encantamentos",
+  "craftings_control.attr.noenchants": "Este item não aceita encantamentos",
+  "craftings_control.attr.search": "Pesquisar...",
+  "craftings_control.status.no_attrs": "Este item não aceita efeito nem encantamento"
 }

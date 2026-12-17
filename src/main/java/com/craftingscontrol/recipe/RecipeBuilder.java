@@ -95,6 +95,10 @@ public final class RecipeBuilder {
 		JsonObject result = new JsonObject();
 		result.addProperty("id", r.result());
 		result.addProperty("count", r.count());
+		JsonObject components = resultComponents(r);
+		if (!components.isEmpty()) {
+			result.add("components", components);
+		}
 		json.add("result", result);
 
 		switch (r.station()) {
@@ -128,6 +132,29 @@ public final class RecipeBuilder {
 			return new Built(null, message);
 		}
 		return new Built(new RecipeHolder<>(key(r), recipe.get()), null);
+	}
+
+	/** Efeito e encantamentos escolhidos para o resultado, como componentes do item. */
+	private static JsonObject resultComponents(CustomRecipe r) {
+		JsonObject comps = new JsonObject();
+		String mode = r.potionAt(CustomRecipe.RESULT_SLOT);
+		if (Attrs.takesEffect(r.result()) && !mode.isEmpty() && !mode.equals(CustomRecipe.POTION_AUTO)
+				&& !mode.equals(CustomRecipe.POTION_NONE)) {
+			net.minecraft.core.Holder<net.minecraft.world.item.alchemy.Potion> potion = Attrs.potionFor(mode);
+			if (potion != null) {
+				JsonObject contents = new JsonObject();
+				contents.addProperty("potion", BuiltInRegistries.POTION.getKey(potion.value()).toString());
+				comps.add("minecraft:potion_contents", contents);
+			}
+		}
+		JsonObject levels = new JsonObject();
+		for (String t : r.enchantsAt(CustomRecipe.RESULT_SLOT)) {
+			levels.addProperty(Attrs.enchantOfToken(t), Math.max(1, Attrs.levelOfToken(t)));
+		}
+		if (!levels.isEmpty()) {
+			comps.add(r.result().equals("minecraft:enchanted_book") ? "minecraft:stored_enchantments" : "minecraft:enchantments", levels);
+		}
+		return comps;
 	}
 
 	private static void craftingJson(JsonObject json, CustomRecipe r) {

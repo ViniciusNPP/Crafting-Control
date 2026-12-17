@@ -5,6 +5,7 @@ import java.util.List;
 import org.jspecify.annotations.Nullable;
 
 import net.minecraft.core.Holder;
+import net.minecraft.core.HolderLookup;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
@@ -17,6 +18,7 @@ import net.minecraft.world.item.alchemy.Potion;
 import net.minecraft.world.item.alchemy.PotionContents;
 import net.minecraft.world.item.alchemy.Potions;
 
+import com.craftingscontrol.recipe.Attrs;
 import com.craftingscontrol.recipe.CustomRecipe;
 import com.craftingscontrol.recipe.Station;
 
@@ -98,7 +100,7 @@ public final class FletchingRecipes {
 			if (potionMode.equals(CustomRecipe.POTION_NONE)) {
 				plain(stack);
 			} else {
-				Holder<Potion> holder = potion(potionMode);
+				Holder<Potion> holder = Attrs.potionFor(potionMode);
 				if (holder != null) {
 					stack.set(DataComponents.POTION_CONTENTS, new PotionContents(holder));
 				}
@@ -131,18 +133,25 @@ public final class FletchingRecipes {
 		return s.is(Items.POTION) || s.is(Items.SPLASH_POTION) || s.is(Items.LINGERING_POTION);
 	}
 
-	/** O quadrado aceita o item (e a pocao exigida pela receita)? */
+	/** O quadrado aceita o item (com a pocao e os encantamentos exigidos pela receita)? */
 	private static boolean fits(CustomRecipe r, int slot, ItemStack stack) {
 		String cell = r.cells().get(slot);
 		if (!fits(cell, stack)) {
 			return false;
 		}
-		if (cell.isEmpty() || !CustomRecipe.isPotionCell(cell)) {
+		if (cell.isEmpty()) {
+			return true;
+		}
+		if (!Attrs.enchantsMatch(r.enchantsAt(slot), stack)) {
+			return false;
+		}
+		String mode = r.potionModeAt(slot);
+		boolean potionCell = CustomRecipe.isPotionCell(cell);
+		if (!potionCell && (mode.equals(CustomRecipe.POTION_AUTO) || !Attrs.takesEffect(cell))) {
 			return true;
 		}
 		PotionContents contents = stack.get(DataComponents.POTION_CONTENTS);
 		boolean effects = contents != null && contents.hasEffects();
-		String mode = r.potionModeAt(slot);
 		if (mode.equals(CustomRecipe.POTION_AUTO)) {
 			// automatico: segue o resultado; resultado sem campo de pocao = sem efeito
 			String res = bears(r.result()) ? r.potionModeAt(CustomRecipe.RESULT_SLOT) : CustomRecipe.POTION_NONE;
@@ -154,8 +163,7 @@ public final class FletchingRecipes {
 		if (mode.equals(CustomRecipe.POTION_NONE)) {
 			return !effects;
 		}
-		Holder<Potion> holder = potion(mode);
-		return holder != null && contents != null && contents.is(holder);
+		return Attrs.potionMatches(mode, stack);
 	}
 
 	/** O item serve no quadrado {@code slot} (0 = topo, 1 = meio, 2 = baixo) de alguma receita? */
@@ -174,14 +182,14 @@ public final class FletchingRecipes {
 	public record Result(ItemStack out, int[] use, ItemStack[] left) {
 	}
 
-	public static @Nullable Result match(ItemStack top, ItemStack mid, ItemStack bot) {
+	public static @Nullable Result match(ItemStack top, ItemStack mid, ItemStack bot, HolderLookup.@Nullable Provider registries) {
 		ItemStack[] in = {top, mid, bot};
 		if (top.isEmpty() && mid.isEmpty() && bot.isEmpty()) {
 			return null;
 		}
 		for (CustomRecipe r : custom) {
 			if (fits(r, 0, top) && fits(r, 1, mid) && fits(r, 2, bot)) {
-				Result result = build(r, in);
+				Result result = build(r, in, registries);
 				if (result != null) {
 					return result;
 				}
@@ -190,7 +198,7 @@ public final class FletchingRecipes {
 		return null;
 	}
 
-	private static @Nullable Result build(CustomRecipe r, ItemStack[] in) {
+	private static @Nullable Result build(CustomRecipe r, ItemStack[] in, HolderLookup.@Nullable Provider registries) {
 		ItemStack probe = stackOf(r.result(), "", 1);
 		if (probe == null) {
 			return null;
@@ -211,6 +219,7 @@ public final class FletchingRecipes {
 		if (out == null) {
 			return null;
 		}
+		Attrs.applyEnchants(r.enchantsAt(CustomRecipe.RESULT_SLOT), out, registries);
 		out.setCount(Math.min(per * n, out.getMaxStackSize()));
 		int[] use = new int[3];
 		ItemStack[] left = new ItemStack[3];

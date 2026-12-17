@@ -107,7 +107,7 @@ public final class GrindstoneRecipes {
 				Out out = switch (r.grindMode()) {
 					case CustomRecipe.GRIND_REPAIR -> repair(r, top, bottom);
 					case CustomRecipe.GRIND_DISENCHANT -> disenchant(r, top, bottom, registries);
-					default -> craft(r, top, bottom);
+					default -> craft(r, top, bottom, registries);
 				};
 				if (out != null) {
 					return swap == 0 ? new Match(out.result(), out.keepTop(), out.keepBottom())
@@ -118,8 +118,9 @@ public final class GrindstoneRecipes {
 		return null;
 	}
 
-	private static @Nullable Out craft(CustomRecipe r, ItemStack top, ItemStack bottom) {
-		if (!fits(r.cells().get(0), top) || !fits(r.cells().get(1), bottom)) {
+	private static @Nullable Out craft(CustomRecipe r, ItemStack top, ItemStack bottom, HolderLookup.@Nullable Provider registries) {
+		if (!fits(r.cells().get(0), top) || !fits(r.cells().get(1), bottom)
+				|| !Attrs.ingredientOk(r, 0, top) || !Attrs.ingredientOk(r, 1, bottom)) {
 			return null;
 		}
 		Identifier id = Identifier.tryParse(r.result());
@@ -140,6 +141,7 @@ public final class GrindstoneRecipes {
 		if (n < r.minCount()) {
 			return null;
 		}
+		Attrs.applyResult(r, result, registries);
 		result.setCount(Math.min(per * n, result.getMaxStackSize()));
 		return new Out(result, keep(top, r.consumesTop(), n), keep(bottom, r.consumesBottom(), n));
 	}

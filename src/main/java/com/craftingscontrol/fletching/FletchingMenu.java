@@ -1,5 +1,6 @@
 package com.craftingscontrol.fletching;
 
+import net.minecraft.core.HolderLookup;
 import net.minecraft.world.Container;
 import net.minecraft.world.SimpleContainer;
 import net.minecraft.world.entity.player.Inventory;
@@ -18,6 +19,7 @@ public class FletchingMenu extends AbstractContainerMenu {
 	private final ContainerLevelAccess access;
 	/** O servidor decide as receitas (as do jogador so existem la); o cliente so mostra o que ele manda. */
 	private final boolean clientSide;
+	private final HolderLookup.Provider registries;
 	private final Container input = new SimpleContainer(3) {
 		@Override
 		public void setChanged() {
@@ -35,6 +37,7 @@ public class FletchingMenu extends AbstractContainerMenu {
 		super(Fletching.MENU, id);
 		this.access = access;
 		this.clientSide = inventory.player.level().isClientSide();
+		this.registries = inventory.player.level().registryAccess();
 		this.addSlot(new Slot(input, 0, 63, 18) {
 			@Override
 			public boolean mayPlace(ItemStack s) {
@@ -78,7 +81,7 @@ public class FletchingMenu extends AbstractContainerMenu {
 		if (clientSide) {
 			return;
 		}
-		FletchingRecipes.Result r = FletchingRecipes.match(input.getItem(0), input.getItem(1), input.getItem(2));
+		FletchingRecipes.Result r = FletchingRecipes.match(input.getItem(0), input.getItem(1), input.getItem(2), registries);
 		if (r != null) {
 			for (int i = 0; i < 3; i++) {
 				input.getItem(i).shrink(r.use()[i]);
@@ -100,7 +103,7 @@ public class FletchingMenu extends AbstractContainerMenu {
 	@Override
 	public void slotsChanged(Container container) {
 		if (container == input && !clientSide) {
-			FletchingRecipes.Result r = FletchingRecipes.match(input.getItem(0), input.getItem(1), input.getItem(2));
+			FletchingRecipes.Result r = FletchingRecipes.match(input.getItem(0), input.getItem(1), input.getItem(2), registries);
 			result.setItem(0, r == null ? ItemStack.EMPTY : r.out().copy());
 		}
 		super.slotsChanged(container);

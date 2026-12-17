@@ -1,4 +1,4 @@
-# Craftings control (Fabric, Minecraft 26.2) — v1.4.5
+# Craftings control (Fabric, Minecraft 26.2) — v1.5.0
 
 Crie e edite receitas da **mesa de trabalho** dentro do jogo, com uma interface visual, sem datapacks e **sem `/reload`**.
 
@@ -148,3 +148,12 @@ Geradas automaticamente a partir dos itens registrados (vanilla e mods que sigam
 ## 1.4.5
 - **Mesa de flecheiro (layout)**: os campos de efeito dos ingredientes ficam juntos (sem buracos) embaixo da seta, e a linha Min./Max. fica 10 px abaixo do último campo de efeito (ou dos quadrados, se não houver poção). O painel muda de altura conforme aparecem ou somem campos. O campo de efeito do resultado agora tem a mesma margem à direita que os quadrados têm à esquerda (14 px).
 - **Limpar flechas**: as 8 receitas `arrow_cleaning` (1 a 8 flechas) viram uma só, com `#minecraft:arrows` e balde de água, Min. 1 e Max. 16 (id `arrow_cleaning/all`). Receitas pré-prontas agora podem ter Min./Max.
+
+## 1.5.0
+- **Painel de efeitos e encantamentos** (substitui os campos expansores de poção): em qualquer tela do editor, **ALT + clique** num item que aceita efeito (poção, splash, lingering, flecha com efeito) abre a lista de efeitos; **CTRL + clique** abre a de encantamentos. O painel tem busca, rolagem própria e botões de poção/livro para trocar de lista (desativados se o item não aceita).
+  - Efeitos: só o efeito base com nível (I, II, III…) ou "(general)" (qualquer nível). Encantamentos: com nível ou "(general)"; vários por item. "None" no topo limpa.
+  - Segurando ALT aparece o ícone de bolhas e segurando CTRL o de livro encantado no canto de baixo; o que foi escolhido aparece em cima à direita.
+  - Segurando CTRL o tooltip lista os encantamentos; na Recipes list o resultado mostra "↓" e, com CTRL, "↑" e a lista.
+- **CTRL + C + clique** num quadrado pega o item com efeito e encantamentos; clique esquerdo coloca nos outros quadrados (grade e resultado), direito solta.
+- **Fletching table**: silhuetas cinza (só o contorno) que acompanham o que já está nos quadrados.
+- Mesa de flecheiro e pedra de amolar (modo craft) exigem e entregam efeito/encantamentos. Nas demais bancadas o efeito/encantamento vale para o **resultado**; exigir isso num ingrediente de bancada do jogo fica para a próxima etapa.

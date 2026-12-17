@@ -38,7 +38,7 @@ public record CustomRecipe(String name, String id, boolean shapeless, List<Strin
 		time = station.cooking() || station == Station.GRINDSTONE ? Math.max(0, time) : 0;
 		shapeless = shapeless && station == Station.CRAFTING;
 		// pocoes escolhidas (so na mesa de flecheiro); ver potionAt
-		extra = station == Station.FLETCHING && extra != null ? extra.trim() : "";
+		extra = extra != null ? extra.trim() : "";
 		// quantidade minima/maxima de crafts de uma vez (so onde ha escala: mesa, smithing, amolar em modo craft e flecheiro)
 		boolean scales = station == Station.CRAFTING || station == Station.SMITHING || station == Station.FLETCHING
 				|| station == Station.GRINDSTONE && (time & 3) == GRIND_CRAFT;
@@ -66,7 +66,7 @@ public record CustomRecipe(String name, String id, boolean shapeless, List<Strin
 	/** Mesmas pocoes escolhidas (ausente e "auto" contam como iguais) nos dois lados? */
 	public boolean samePotions(CustomRecipe other) {
 		for (int i = 0; i <= RESULT_SLOT; i++) {
-			if (!potionModeAt(i).equals(other.potionModeAt(i))) {
+			if (!potionModeAt(i).equals(other.potionModeAt(i)) || !enchantsAt(i).equals(other.enchantsAt(i))) {
 				return false;
 			}
 		}
@@ -99,15 +99,39 @@ public record CustomRecipe(String name, String id, boolean shapeless, List<Strin
 		return "";
 	}
 
+	/** Encantamentos (tokens de {@link Attrs}) pedidos ou dados pelo quadrado {@code slot}; guardados como {@code e<slot>=a,b}. */
+	public List<String> enchantsAt(int slot) {
+		for (String token : extra.split(";")) {
+			int eq = token.indexOf('=');
+			if (eq > 0 && token.substring(0, eq).trim().equals("e" + slot)) {
+				return Attrs.split(token.substring(eq + 1));
+			}
+		}
+		return List.of();
+	}
+
 	/** Monta o campo {@code extra} a partir de uma pocao por quadrado (10 posicoes; vazio = nenhuma). */
 	public static String encodePotions(String[] potions) {
+		return encodeAttrs(potions, null);
+	}
+
+	/** Pocoes e encantamentos por quadrado (10 posicoes; enchants pode ser {@code null}; vazio = nenhum). */
+	public static String encodeAttrs(String[] potions, String @org.jspecify.annotations.Nullable [] enchants) {
 		StringBuilder sb = new StringBuilder();
 		for (int i = 0; i < potions.length; i++) {
 			if (potions[i] != null && !potions[i].isEmpty()) {
 				sb.append(sb.length() > 0 ? ";" : "").append(i).append('=').append(potions[i]);
 			}
+			if (enchants != null && i < enchants.length && enchants[i] != null && !enchants[i].isEmpty()) {
+				sb.append(sb.length() > 0 ? ";" : "").append('e').append(i).append('=').append(enchants[i]);
+			}
 		}
 		return sb.toString();
+	}
+
+	/** O quadrado tem algum efeito ou encantamento escolhido? */
+	public boolean hasAttrs(int slot) {
+		return !potionAt(slot).isEmpty() || !enchantsAt(slot).isEmpty();
 	}
 
 	public CustomRecipe(String name, String id, boolean shapeless, List<String> cells, String result, int count,

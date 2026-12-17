@@ -20,6 +20,7 @@ import net.minecraft.world.item.ItemStack;
 
 import com.craftingscontrol.client.ClientState;
 import com.craftingscontrol.fletching.FletchingRecipes;
+import com.craftingscontrol.recipe.Attrs;
 import com.craftingscontrol.recipe.CustomRecipe;
 import com.craftingscontrol.recipe.Station;
 
@@ -28,6 +29,7 @@ import com.craftingscontrol.recipe.Station;
  * nome e lixeira. Clicar numa receita abre o editor; a lixeira apaga.
  */
 public class RecipeListScreen extends Screen {
+	private boolean ctrlDown;
 	private static final int ROW_H = 28;
 	private static final int LIST_W = 340;
 
@@ -261,15 +263,18 @@ public class RecipeListScreen extends Screen {
 			}
 
 			// resultado com a quantidade no canto inferior direito
-			ItemStack withPotion = r.station() == Station.FLETCHING
-					&& (r.result().equals(CustomRecipe.TIPPED_ARROW) || CustomRecipe.isPotionCell(r.result()))
+			ItemStack withPotion = Attrs.takesEffect(r.result()) && !CustomRecipe.isTag(r.result())
 					? FletchingRecipes.stackOf(r.result(), r.potionAt(CustomRecipe.RESULT_SLOT), 1) : null;
-			ItemStack resultIcon = withPotion != null ? withPotion : index.iconFor(r.result());
+			ItemStack resultIcon = withPotion != null ? withPotion : index.iconFor(r.result()).copy();
+			List<String> enchants = r.enchantsAt(CustomRecipe.RESULT_SLOT);
+			if (!enchants.isEmpty() && this.minecraft != null && this.minecraft.level != null) {
+				Attrs.applyEnchants(enchants, resultIcon, this.minecraft.level.registryAccess());
+			}
 			Ui.slot(g, listX + 3, y + 3, 22); // quadrado mais claro que o fundo para destacar o resultado
 			g.fakeItem(resultIcon, listX + 6, y + 6);
 			g.itemDecorations(this.font, resultIcon, listX + 6, y + 6, r.count() > 1 ? String.valueOf(r.count()) : null);
 			if (Ui.in(mouseX, mouseY, listX + 6, y + 6, 16, 16) && i == hoverRow) {
-				tooltip = Component.literal(r.count() + "x " + index.labelFor(r.result()));
+				tooltip = Component.literal(resultTip(r, enchants));
 			}
 
 			// ingredientes: "3x" + icone
@@ -429,9 +434,42 @@ public class RecipeListScreen extends Screen {
 		return true;
 	}
 
+	/** "3x Nome (efeito)" e, com encantamentos, uma seta: v fechado, ^ (segurando Ctrl) com a lista. */
+	private String resultTip(CustomRecipe r, List<String> enchants) {
+		StringBuilder sb = new StringBuilder(r.count() + "x " + index.labelFor(r.result()));
+		String potion = r.potionAt(CustomRecipe.RESULT_SLOT);
+		if (Attrs.takesEffect(r.result()) && Attrs.isFx(potion)) {
+			Attrs.FxEntry e = Attrs.fxEntry(potion);
+			sb.append(" (").append(e != null ? e.name().getString() : potion).append(')');
+		} else if (Attrs.takesEffect(r.result()) && !potion.isEmpty() && !potion.equals(CustomRecipe.POTION_AUTO)
+				&& !potion.equals(CustomRecipe.POTION_NONE)) {
+			sb.append(" (").append(potion.substring(potion.indexOf(':') + 1).replace('_', ' ')).append(')');
+		}
+		if (!enchants.isEmpty()) {
+			sb.append(ctrlDown ? " \u2191" : " \u2193");
+			if (ctrlDown) {
+				for (String t : enchants) {
+					sb.append("\n\u2022 ").append(AttrPanel.enchantText(t));
+				}
+			}
+		}
+		return sb.toString();
+	}
+
+	@Override
+	public boolean keyReleased(KeyEvent event) {
+		if (event.key() == GLFW.GLFW_KEY_LEFT_CONTROL || event.key() == GLFW.GLFW_KEY_RIGHT_CONTROL) {
+			ctrlDown = false;
+		}
+		return super.keyReleased(event);
+	}
+
 	@Override
 	public boolean keyPressed(KeyEvent event) {
 		int key = event.key();
+		if (key == GLFW.GLFW_KEY_LEFT_CONTROL || key == GLFW.GLFW_KEY_RIGHT_CONTROL) {
+			ctrlDown = true;
+		}
 		int n = recipes().size();
 		if (n > 0) {
 			if (key == GLFW.GLFW_KEY_DOWN) {

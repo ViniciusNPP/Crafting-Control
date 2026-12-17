@@ -95,5 +95,11 @@
   "craftings_control.editor.potion.slot.2": "Potion effect of the bottom item",
   "craftings_control.grind.pass.all.tip": "Passes all the enchantments",
   "craftings_control.grind.pass.top.tip": "Passes the top enchantment",
-  "craftings_control.grind.pass.down.tip": "Passes the bottom enchantment"
+  "craftings_control.grind.pass.down.tip": "Passes the bottom enchantment",
+  "craftings_control.attr.effects": "Potion effects",
+  "craftings_control.attr.noeffects": "This item takes no potion effect",
+  "craftings_control.attr.enchants": "Enchantments",
+  "craftings_control.attr.noenchants": "This item takes no enchantments",
+  "craftings_control.attr.search": "Search...",
+  "craftings_control.status.no_attrs": "This item takes no effect or enchantment"
 }

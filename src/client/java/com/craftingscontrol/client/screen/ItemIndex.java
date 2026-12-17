@@ -130,6 +130,10 @@ public final class ItemIndex {
 		return new ItemStack(Items.BARRIER);
 	}
 
+	public @org.jspecify.annotations.Nullable SearchEntry entryFor(String id) {
+		return byId.get(id);
+	}
+
 	public String labelFor(String id) {
 		SearchEntry e = byId.get(id);
 		return e != null ? e.label() : id;
