@@ -11,6 +11,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.core.Holder;
 import net.minecraft.core.HolderSet;
 import net.minecraft.core.Registry;
+import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.Identifier;
@@ -32,6 +33,9 @@ public final class ItemIndex {
 				continue;
 			}
 			ItemStack stack = item.getDefaultInstance();
+			if (item == Items.TIPPED_ARROW) {
+				stack.remove(DataComponents.POTION_CONTENTS); // na busca, a flecha com efeito vem sem efeito
+			}
 			String id = BuiltInRegistries.ITEM.getKey(item).toString();
 			String name = stack.getHoverName().getString();
 			SearchEntry e = new SearchEntry(id, false, stack, name, (name + " " + id).toLowerCase(Locale.ROOT), 1);

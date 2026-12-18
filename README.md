@@ -166,3 +166,5 @@ Geradas automaticamente a partir dos itens registrados (vanilla e mods que sigam
 
 ## 1.5.2
 - Corrige erro de compilação em CustomRecipe.ingredientGroups.
+
+- Tooltip de várias linhas por cima de tudo; flecha com efeito sem efeito na busca e, em "automatic", com o ícone/nome da poção do craft (editor e lista); limpeza de código e textos não usados.

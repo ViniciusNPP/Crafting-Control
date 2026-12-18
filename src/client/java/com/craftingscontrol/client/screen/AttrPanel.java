@@ -101,6 +101,37 @@ final class AttrPanel {
 		return effectCache;
 	}
 
+	/** Primeira pocao com efeito escolhido entre os ingredientes ("" se nao ha): a flecha automatica copia esse efeito. */
+	static String autoMode(List<String> cells, String[] modes) {
+		for (int i = 0; i < Math.min(cells.size(), modes.length); i++) {
+			String mode = modes[i];
+			if (CustomRecipe.isPotionCell(cells.get(i)) && !mode.isEmpty() && !mode.equals(CustomRecipe.POTION_AUTO)
+					&& !mode.equals(CustomRecipe.POTION_NONE)) {
+				return mode;
+			}
+		}
+		return "";
+	}
+
+	static String autoMode(String[] cells, String[] modes) {
+		return autoMode(List.of(cells), modes);
+	}
+
+	/** Efeito do resultado: o escolhido, ou (flecha com efeito "automatica" da fletching table) o da pocao do craft. */
+	static String resultMode(CustomRecipe r) {
+		String mode = r.potionModeAt(CustomRecipe.RESULT_SLOT);
+		if (r.station() == com.craftingscontrol.recipe.Station.FLETCHING && mode.equals(CustomRecipe.POTION_AUTO)
+				&& r.result().equals(CustomRecipe.TIPPED_ARROW)) {
+			String[] modes = new String[CustomRecipe.SIZE];
+			for (int i = 0; i < modes.length; i++) {
+				modes[i] = r.potionModeAt(i);
+			}
+			String auto = autoMode(r.cells(), modes);
+			return auto.isEmpty() ? mode : auto;
+		}
+		return mode;
+	}
+
 	/** Nome do item com a pocao escolhida: "Potion of Strength II", "Arrow of Strength"... */
 	static String itemName(ItemIndex index, String id, String mode) {
 		String label = index.labelFor(id);

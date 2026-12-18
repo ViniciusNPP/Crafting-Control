@@ -19,8 +19,6 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.world.item.ItemStack;
 
 import com.craftingscontrol.client.ClientState;
-import com.craftingscontrol.fletching.FletchingRecipes;
-import com.craftingscontrol.recipe.Attrs;
 import com.craftingscontrol.recipe.CustomRecipe;
 import com.craftingscontrol.recipe.Station;
 
@@ -264,12 +262,12 @@ public class RecipeListScreen extends Screen {
 
 			// resultado com a quantidade no canto inferior direito
 			List<String> enchants = r.enchantsAt(CustomRecipe.RESULT_SLOT);
-			ItemStack resultIcon = AttrPanel.stackWith(index, r.result(), r.potionModeAt(CustomRecipe.RESULT_SLOT), enchants, registries());
+			ItemStack resultIcon = AttrPanel.stackWith(index, r.result(), AttrPanel.resultMode(r), enchants, registries());
 			Ui.slot(g, listX + 3, y + 3, 22); // quadrado mais claro que o fundo para destacar o resultado
 			g.fakeItem(resultIcon, listX + 6, y + 6);
 			g.itemDecorations(this.font, resultIcon, listX + 6, y + 6, r.count() > 1 ? String.valueOf(r.count()) : null);
 			if (Ui.in(mouseX, mouseY, listX + 6, y + 6, 16, 16) && i == hoverRow) {
-				tooltip = Component.literal(attrTip(r.count() + "x " + AttrPanel.itemName(index, r.result(), r.potionModeAt(CustomRecipe.RESULT_SLOT)), enchants));
+				tooltip = Component.literal(attrTip(r.count() + "x " + AttrPanel.itemName(index, r.result(), AttrPanel.resultMode(r)), enchants));
 			}
 
 			// ingredientes: "3x" + icone
@@ -339,6 +337,7 @@ public class RecipeListScreen extends Screen {
 			Ui.tip(g, this.font, tooltip.getString(), mouseX, mouseY, this.width, this.height);
 		}
 		renderPicker(g, realX, realY);
+		Ui.flushTip(g, this.font, this.width, this.height);
 	}
 
 	/** O seletor de bloco e desenhado mesmo com a lista vazia, para sempre dar para trocar de bloco. */

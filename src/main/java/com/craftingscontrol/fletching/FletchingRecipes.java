@@ -69,12 +69,6 @@ public final class FletchingRecipes {
 
 	// ------------------------------------------------------------------ itens e pocoes
 
-	public static @Nullable Holder<Potion> potion(String id) {
-		return BuiltInRegistries.POTION.listElements()
-				.filter(h -> BuiltInRegistries.POTION.getKey(h.value()).toString().equals(id))
-				.map(h -> (Holder<Potion>) h).findFirst().orElse(null);
-	}
-
 	private static @Nullable Item item(String itemId) {
 		Identifier id = Identifier.tryParse(itemId);
 		return id == null ? null : BuiltInRegistries.ITEM.getOptional(id).orElse(null);

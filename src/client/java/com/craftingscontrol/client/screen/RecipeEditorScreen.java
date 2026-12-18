@@ -300,7 +300,7 @@ public class RecipeEditorScreen extends Screen {
 
 	/** Nome do item do quadrado, com o efeito e (segurando Ctrl) os encantamentos escolhidos. */
 	private String cellLabel(int slot, String id) {
-		StringBuilder sb = new StringBuilder(AttrPanel.itemName(index, id, potionSlot(slot) ? potionOf(slot) : CustomRecipe.POTION_AUTO));
+		StringBuilder sb = new StringBuilder(AttrPanel.itemName(index, id, potionSlot(slot) ? effMode(slot) : CustomRecipe.POTION_AUTO));
 		if (ctrlDown) {
 			for (String t : enchantsOf(slot)) {
 				sb.append("\n\u2022 ").append(AttrPanel.enchantText(t));
@@ -335,11 +335,26 @@ public class RecipeEditorScreen extends Screen {
 	}
 
 	/** Icone de um item com o efeito e os encantamentos escolhidos (quadrado 0-8 ou 9); sem nada, o icone normal. */
+	/** Efeito mostrado no quadrado: a flecha com efeito "automatica" do resultado segue a pocao do craft. */
+	private String effMode(int slot) {
+		String mode = potionOf(slot);
+		if (slot == CustomRecipe.RESULT_SLOT && fletch() && mode.equals(CustomRecipe.POTION_AUTO)
+				&& shownResult().equals(CustomRecipe.TIPPED_ARROW)) {
+			String[] modes = new String[CustomRecipe.SIZE];
+			for (int i = 0; i < modes.length; i++) {
+				modes[i] = potionOf(i);
+			}
+			String auto = AttrPanel.autoMode(cells, modes);
+			return auto.isEmpty() ? mode : auto;
+		}
+		return mode;
+	}
+
 	private ItemStack iconWithPotion(String id, int slot) {
 		if (CustomRecipe.isTag(id)) {
 			return iconFor(id);
 		}
-		ItemStack stack = potionSlot(slot) ? FletchingRecipes.stackOf(id, potionOf(slot), 1) : null;
+		ItemStack stack = potionSlot(slot) ? FletchingRecipes.stackOf(id, effMode(slot), 1) : null;
 		if (stack == null) {
 			stack = iconFor(id).copy();
 		}
@@ -1203,6 +1218,7 @@ public class RecipeEditorScreen extends Screen {
 		if (dialogOpen) {
 			drawDialog(g, mouseX, mouseY, delta);
 		}
+		Ui.flushTip(g, this.font, this.width, this.height);
 	}
 
 	/** Segurando o botao no resultado: repete a cada 0,5 s e vai acelerando quanto mais tempo segurar. */
