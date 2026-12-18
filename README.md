@@ -1,4 +1,4 @@
-# Craftings control (Fabric, Minecraft 26.2) — v1.5.1
+# Craftings control (Fabric, Minecraft 26.2) — v1.5.2
 
 Crie e edite receitas da **mesa de trabalho** dentro do jogo, com uma interface visual, sem datapacks e **sem `/reload`**.
 
@@ -163,3 +163,6 @@ Geradas automaticamente a partir dos itens registrados (vanilla e mods que sigam
 - Recipes list: ingredientes e resultado mostram o ícone da poção escolhida (com o brilho dos encantamentos) e o nome "Potion of Strength II"; o tooltip do editor usa o mesmo nome.
 - Ingredientes iguais só se agrupam na lista se tiverem o mesmo efeito e encantamentos.
 - Silhuetas da fletching table: contorno completo e mais escuro.
+
+## 1.5.2
+- Corrige erro de compilação em CustomRecipe.ingredientGroups.

@@ -258,7 +258,8 @@ public record CustomRecipe(String name, String id, boolean shapeless, List<Strin
 				continue;
 			}
 			String key = cell + "|" + potionModeAt(i) + "|" + String.join(",", enchantsAt(i));
-			counts.computeIfAbsent(key, k -> new int[] {i, 0})[1]++;
+			int slot = i;
+			counts.computeIfAbsent(key, k -> new int[] {slot, 0})[1]++;
 			ids.put(key, cell);
 		}
 		List<IngredientGroup> out = new ArrayList<>();
