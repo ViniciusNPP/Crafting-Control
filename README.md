@@ -110,3 +110,7 @@ The ingredients are defined in order, from left to right and top to bottom. Use 
 - Editing recipes on dedicated servers requires OP level 2 permissions.
 - The mod must be installed on both the client and the server to work on dedicated servers.
 - The `doLimitedCrafting` gamerule prevents recipes from this mod from being used when enabled.
+
+# License
+
+Licensed under GPL-3.0-only. Source: https://github.com/ViniciusNPP/Crafting-Control
