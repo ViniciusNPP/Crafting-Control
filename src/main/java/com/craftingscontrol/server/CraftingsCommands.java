@@ -23,7 +23,7 @@ import com.craftingscontrol.recipe.RecipeStore;
 import static net.minecraft.commands.Commands.argument;
 import static net.minecraft.commands.Commands.literal;
 
-/** /craftingscontrol (alias /newcrafting): open, open list, set, list, remove, apply. */
+/** /craftingscontrol: open, open list, set, list, remove, apply. */
 public final class CraftingsCommands {
 	private CraftingsCommands() {
 	}
@@ -34,8 +34,6 @@ public final class CraftingsCommands {
 
 	private static void register(CommandDispatcher<CommandSourceStack> dispatcher) {
 		dispatcher.register(buildRoot("craftingscontrol"));
-		// Nome original pedido: /newcrafting ... (arvore propria, sem redirect)
-		dispatcher.register(buildRoot("newcrafting"));
 	}
 
 	private static LiteralArgumentBuilder<CommandSourceStack> buildRoot(String name) {
