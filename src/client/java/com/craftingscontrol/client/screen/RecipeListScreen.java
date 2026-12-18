@@ -263,18 +263,13 @@ public class RecipeListScreen extends Screen {
 			}
 
 			// resultado com a quantidade no canto inferior direito
-			ItemStack withPotion = Attrs.takesEffect(r.result()) && !CustomRecipe.isTag(r.result())
-					? FletchingRecipes.stackOf(r.result(), r.potionAt(CustomRecipe.RESULT_SLOT), 1) : null;
-			ItemStack resultIcon = withPotion != null ? withPotion : index.iconFor(r.result()).copy();
 			List<String> enchants = r.enchantsAt(CustomRecipe.RESULT_SLOT);
-			if (!enchants.isEmpty() && this.minecraft != null && this.minecraft.level != null) {
-				Attrs.applyEnchants(enchants, resultIcon, this.minecraft.level.registryAccess());
-			}
+			ItemStack resultIcon = AttrPanel.stackWith(index, r.result(), r.potionModeAt(CustomRecipe.RESULT_SLOT), enchants, registries());
 			Ui.slot(g, listX + 3, y + 3, 22); // quadrado mais claro que o fundo para destacar o resultado
 			g.fakeItem(resultIcon, listX + 6, y + 6);
 			g.itemDecorations(this.font, resultIcon, listX + 6, y + 6, r.count() > 1 ? String.valueOf(r.count()) : null);
 			if (Ui.in(mouseX, mouseY, listX + 6, y + 6, 16, 16) && i == hoverRow) {
-				tooltip = Component.literal(resultTip(r, enchants));
+				tooltip = Component.literal(attrTip(r.count() + "x " + AttrPanel.itemName(index, r.result(), r.potionModeAt(CustomRecipe.RESULT_SLOT)), enchants));
 			}
 
 			// ingredientes: "3x" + icone
@@ -282,8 +277,8 @@ public class RecipeListScreen extends Screen {
 			int ingStart = listX + 32;
 			int ingEnd = listX + LIST_W - 28 - nameW - 6;
 			int x = ingStart;
-			for (Map.Entry<String, Integer> ing : r.ingredientCounts().entrySet()) {
-				String prefix = ing.getValue() > 1 ? ing.getValue() + "x" : "";
+			for (CustomRecipe.IngredientGroup ing : r.ingredientGroups()) {
+				String prefix = ing.count() > 1 ? ing.count() + "x" : "";
 				int w = (prefix.isEmpty() ? 0 : this.font.width(prefix) + 1) + 17;
 				if (x + w > ingEnd) {
 					g.text(this.font, "..", x, y + 10, Ui.GRAY, false);
@@ -293,12 +288,13 @@ public class RecipeListScreen extends Screen {
 					g.text(this.font, prefix, x, y + 10, Ui.WHITE, true);
 				}
 				int ix = x + (prefix.isEmpty() ? 0 : this.font.width(prefix) + 1);
-				g.fakeItem(index.iconFor(ing.getKey()), ix, y + 6);
-				if (CustomRecipe.isTag(ing.getKey())) {
+				List<String> ingEnchants = r.enchantsAt(ing.slot());
+				g.fakeItem(AttrPanel.stackWith(index, ing.id(), r.potionModeAt(ing.slot()), ingEnchants, registries()), ix, y + 6);
+				if (CustomRecipe.isTag(ing.id())) {
 					g.text(this.font, "#", ix + 10, y + 14, Ui.AQUA, true);
 				}
 				if (i == hoverRow && Ui.in(mouseX, mouseY, ix, y + 6, 16, 16)) {
-					tooltip = Component.literal(index.labelFor(ing.getKey()));
+					tooltip = Component.literal(attrTip(AttrPanel.itemName(index, ing.id(), r.potionModeAt(ing.slot())), ingEnchants));
 				}
 				x += w;
 			}
@@ -340,7 +336,7 @@ public class RecipeListScreen extends Screen {
 		}
 
 		if (tooltip != null && !pickerOpen) {
-			g.setTooltipForNextFrame(this.font, tooltip, mouseX, mouseY);
+			Ui.tip(g, this.font, tooltip.getString(), mouseX, mouseY, this.width, this.height);
 		}
 		renderPicker(g, realX, realY);
 	}
@@ -434,23 +430,19 @@ public class RecipeListScreen extends Screen {
 		return true;
 	}
 
-	/** "3x Nome (efeito)" e, com encantamentos, uma seta: v fechado, ^ (segurando Ctrl) com a lista. */
-	private String resultTip(CustomRecipe r, List<String> enchants) {
-		StringBuilder sb = new StringBuilder(r.count() + "x " + index.labelFor(r.result()));
-		String potion = r.potionAt(CustomRecipe.RESULT_SLOT);
-		if (Attrs.takesEffect(r.result()) && Attrs.isFx(potion)) {
-			Attrs.FxEntry e = Attrs.fxEntry(potion);
-			sb.append(" (").append(e != null ? e.name().getString() : potion).append(')');
-		} else if (Attrs.takesEffect(r.result()) && !potion.isEmpty() && !potion.equals(CustomRecipe.POTION_AUTO)
-				&& !potion.equals(CustomRecipe.POTION_NONE)) {
-			sb.append(" (").append(potion.substring(potion.indexOf(':') + 1).replace('_', ' ')).append(')');
+	private net.minecraft.core.HolderLookup.@Nullable Provider registries() {
+		return this.minecraft != null && this.minecraft.level != null ? this.minecraft.level.registryAccess() : null;
+	}
+
+	/** Nome com seta quando ha encantamentos: v fechado; ^ (segurando Ctrl) com a lista de encantamentos. */
+	private String attrTip(String head, List<String> enchants) {
+		if (enchants.isEmpty()) {
+			return head;
 		}
-		if (!enchants.isEmpty()) {
-			sb.append(ctrlDown ? " \u2191" : " \u2193");
-			if (ctrlDown) {
-				for (String t : enchants) {
-					sb.append("\n\u2022 ").append(AttrPanel.enchantText(t));
-				}
+		StringBuilder sb = new StringBuilder(head).append(ctrlDown ? " \u2191" : " \u2193");
+		if (ctrlDown) {
+			for (String t : enchants) {
+				sb.append("\n\u2022 ").append(AttrPanel.enchantText(t));
 			}
 		}
 		return sb.toString();

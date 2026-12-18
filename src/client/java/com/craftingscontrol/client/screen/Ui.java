@@ -72,6 +72,32 @@ final class Ui {
 	}
 
 	/** Corta o texto com reticencias para caber em {@code maxWidth}. */
+	/** Tooltip: uma linha usa a do jogo; varias linhas (separadas por \n) sao desenhadas aqui, no mesmo estilo. */
+	static void tip(GuiGraphicsExtractor g, Font font, String text, int mx, int my, int sw, int sh) {
+		String[] lines = text.split("\n");
+		if (lines.length == 1) {
+			g.setTooltipForNextFrame(font, Component.literal(text), mx, my);
+			return;
+		}
+		int w = 0;
+		for (String line : lines) {
+			w = Math.max(w, font.width(line));
+		}
+		int h = lines.length * 10 + 2;
+		int x = mx + 12;
+		int y = my - 12;
+		if (x + w + 4 > sw) {
+			x = Math.max(4, mx - w - 16);
+		}
+		y = Math.max(4, Math.min(y, sh - h - 4));
+		g.nextStratum();
+		g.fill(x - 3, y - 3, x + w + 3, y + h + 1, 0xF0100010);
+		outline(g, x - 3, y - 3, w + 6, h + 4, 1, 0xFF2A0F5E);
+		for (int i = 0; i < lines.length; i++) {
+			g.text(font, lines[i], x, y + i * 10 + (i > 0 ? 2 : 0), i == 0 ? 0xFFFFFFFF : 0xFFAAAAAA, true);
+		}
+	}
+
 	static String fit(Font font, String s, int maxWidth) {
 		if (font.width(s) <= maxWidth) {
 			return s;

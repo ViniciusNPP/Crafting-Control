@@ -298,29 +298,9 @@ public class RecipeEditorScreen extends Screen {
 		return enchants[slot] == null ? List.of() : Attrs.split(enchants[slot]);
 	}
 
-	private String potionLabel(int slot) {
-		String mode = potionOf(slot);
-		if (mode.equals(CustomRecipe.POTION_AUTO)) {
-			return "";
-		}
-		String name;
-		if (mode.equals(CustomRecipe.POTION_NONE)) {
-			name = Component.translatable("craftings_control.potion.none").getString();
-		} else if (Attrs.isFx(mode)) {
-			Attrs.FxEntry e = Attrs.fxEntry(mode);
-			name = e != null ? e.name().getString() : mode;
-		} else {
-			name = mode.substring(mode.indexOf(':') + 1).replace('_', ' ');
-		}
-		return " (" + name + ")";
-	}
-
 	/** Nome do item do quadrado, com o efeito e (segurando Ctrl) os encantamentos escolhidos. */
 	private String cellLabel(int slot, String id) {
-		StringBuilder sb = new StringBuilder(index.labelFor(id));
-		if (potionSlot(slot)) {
-			sb.append(potionLabel(slot));
-		}
+		StringBuilder sb = new StringBuilder(AttrPanel.itemName(index, id, potionSlot(slot) ? potionOf(slot) : CustomRecipe.POTION_AUTO));
 		if (ctrlDown) {
 			for (String t : enchantsOf(slot)) {
 				sb.append("\n\u2022 ").append(AttrPanel.enchantText(t));
@@ -1274,7 +1254,7 @@ public class RecipeEditorScreen extends Screen {
 			if (hover) {
 				g.fill(sx + 1, sy + 1, sx + 17, sy + 17, 0x80FFFFFF);
 				if (!cells[i].isEmpty()) {
-					g.setTooltipForNextFrame(this.font, Component.literal(cellLabel(i, cells[i])), mx, my);
+					Ui.tip(g, this.font, cellLabel(i, cells[i]), mx, my, this.width, this.height);
 				}
 			}
 			if (zone == Zone.GRID && gridSel == i && !dialogOpen) {
@@ -1302,7 +1282,7 @@ public class RecipeEditorScreen extends Screen {
 				g.fill(rx + 1, ry + 1, rx + 25, ry + 25, 0x60FFFFFF);
 			}
 			if (!shown.isEmpty()) {
-				g.setTooltipForNextFrame(this.font, Component.literal(shownCount() + "x " + cellLabel(CustomRecipe.RESULT_SLOT, shown)), mx, my);
+				Ui.tip(g, this.font, shownCount() + "x " + cellLabel(CustomRecipe.RESULT_SLOT, shown), mx, my, this.width, this.height);
 			}
 		}
 		if (zone == Zone.GRID && gridSel == 9 && !dialogOpen) {

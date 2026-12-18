@@ -1,4 +1,4 @@
-# Craftings control (Fabric, Minecraft 26.2) — v1.5.0
+# Craftings control (Fabric, Minecraft 26.2) — v1.5.1
 
 Crie e edite receitas da **mesa de trabalho** dentro do jogo, com uma interface visual, sem datapacks e **sem `/reload`**.
 
@@ -157,3 +157,9 @@ Geradas automaticamente a partir dos itens registrados (vanilla e mods que sigam
 - **CTRL + C + clique** num quadrado pega o item com efeito e encantamentos; clique esquerdo coloca nos outros quadrados (grade e resultado), direito solta.
 - **Fletching table**: silhuetas cinza (só o contorno) que acompanham o que já está nos quadrados.
 - Mesa de flecheiro e pedra de amolar (modo craft) exigem e entregam efeito/encantamentos. Nas demais bancadas o efeito/encantamento vale para o **resultado**; exigir isso num ingrediente de bancada do jogo fica para a próxima etapa.
+
+## 1.5.1
+- Tooltips com várias linhas (encantamentos em tópicos) desenhados pelo mod, sem o "LF" no texto.
+- Recipes list: ingredientes e resultado mostram o ícone da poção escolhida (com o brilho dos encantamentos) e o nome "Potion of Strength II"; o tooltip do editor usa o mesmo nome.
+- Ingredientes iguais só se agrupam na lista se tiverem o mesmo efeito e encantamentos.
+- Silhuetas da fletching table: contorno completo e mais escuro.

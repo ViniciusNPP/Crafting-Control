@@ -54,7 +54,7 @@ public class FletchingScreen extends AbstractContainerScreen<FletchingMenu> {
 
 	/** Pixels escuros (o contorno) da textura do item, em uma grade 16x16; cache por item. */
 	private static final Map<String, boolean[]> OUTLINES = new HashMap<>();
-	private static final int GHOST_COLOR = 0xFF8B8B8B;
+	private static final int GHOST_COLOR = 0xFF404040;
 
 	private static boolean @Nullable [] outline(ItemStack stack) {
 		String path = BuiltInRegistries.ITEM.getKey(stack.getItem()).getPath();
@@ -90,7 +90,7 @@ public class FletchingScreen extends AbstractContainerScreen<FletchingMenu> {
 					edge[y * 16 + x] = border;
 				}
 			}
-			result = darkCount >= 6 ? dark : edge;
+			result = edge; // contorno completo: o pixel opaco que encosta no vazio
 		} catch (Exception e) {
 			result = null; // sem textura propria: cai no icone apagado
 		}

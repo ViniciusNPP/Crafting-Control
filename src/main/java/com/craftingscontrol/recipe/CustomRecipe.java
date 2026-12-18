@@ -245,6 +245,27 @@ public record CustomRecipe(String name, String id, boolean shapeless, List<Strin
 		return map;
 	}
 
+	/** Ingredientes iguais (mesmo item, efeito e encantamentos) agrupados: item, um quadrado de exemplo e quantidade. */
+	public record IngredientGroup(String id, int slot, int count) {
+	}
+
+	public List<IngredientGroup> ingredientGroups() {
+		Map<String, int[]> counts = new LinkedHashMap<>();
+		Map<String, String> ids = new LinkedHashMap<>();
+		for (int i = 0; i < cells.size(); i++) {
+			String cell = cells.get(i);
+			if (cell.isEmpty()) {
+				continue;
+			}
+			String key = cell + "|" + potionModeAt(i) + "|" + String.join(",", enchantsAt(i));
+			counts.computeIfAbsent(key, k -> new int[] {i, 0})[1]++;
+			ids.put(key, cell);
+		}
+		List<IngredientGroup> out = new ArrayList<>();
+		counts.forEach((k, v) -> out.add(new IngredientGroup(ids.get(k), v[0], v[1])));
+		return out;
+	}
+
 	public JsonObject toJson() {
 		JsonObject o = new JsonObject();
 		o.addProperty("name", name);

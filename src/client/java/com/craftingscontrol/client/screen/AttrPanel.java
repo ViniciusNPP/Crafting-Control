@@ -12,6 +12,9 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.core.Holder;
+import net.minecraft.core.HolderLookup;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.world.item.alchemy.Potion;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.network.chat.Component;
@@ -20,6 +23,7 @@ import net.minecraft.world.item.Items;
 import net.minecraft.world.item.alchemy.PotionContents;
 import net.minecraft.world.item.enchantment.Enchantment;
 
+import com.craftingscontrol.fletching.FletchingRecipes;
 import com.craftingscontrol.recipe.Attrs;
 import com.craftingscontrol.recipe.CustomRecipe;
 
@@ -95,6 +99,49 @@ final class AttrPanel {
 			effectCache = List.copyOf(list);
 		}
 		return effectCache;
+	}
+
+	/** Nome do item com a pocao escolhida: "Potion of Strength II", "Arrow of Strength"... */
+	static String itemName(ItemIndex index, String id, String mode) {
+		String label = index.labelFor(id);
+		if (mode.isEmpty() || mode.equals(CustomRecipe.POTION_AUTO) || !Attrs.takesEffect(id)) {
+			return label;
+		}
+		if (mode.equals(CustomRecipe.POTION_NONE)) {
+			return label + " (" + Component.translatable("craftings_control.potion.none").getString() + ")";
+		}
+		Holder<Potion> potion = Attrs.potionFor(mode);
+		if (potion == null) {
+			return label;
+		}
+		String potionPath = BuiltInRegistries.POTION.getKey(potion.value()).getPath();
+		String itemPath = CustomRecipe.isTag(id) ? "potion" : id.substring(id.indexOf(':') + 1);
+		String key = "item.minecraft." + itemPath + ".effect." + potionPath;
+		String name = Component.translatable(key).getString();
+		Attrs.FxEntry fx = Attrs.fxEntry(mode);
+		if (name.equals(key)) {
+			return label + " (" + (fx != null ? fx.name().getString() : potionPath.replace('_', ' ')) + ")";
+		}
+		if (fx != null) {
+			if (fx.general()) {
+				name += " (general)";
+			} else if (fx.amp() > 0) {
+				name += " " + Component.translatable("potion.potency." + fx.amp()).getString();
+			}
+		}
+		return name;
+	}
+
+	/** Icone do item com a pocao e os encantamentos escolhidos (o brilho aparece). */
+	static ItemStack stackWith(ItemIndex index, String id, String mode, List<String> enchants, HolderLookup.@Nullable Provider registries) {
+		ItemStack stack = !CustomRecipe.isTag(id) && Attrs.takesEffect(id) ? FletchingRecipes.stackOf(id, mode, 1) : null;
+		if (stack == null) {
+			stack = index.iconFor(id).copy();
+		}
+		if (!enchants.isEmpty() && !CustomRecipe.isTag(id)) {
+			Attrs.applyEnchants(enchants, stack, registries);
+		}
+		return stack;
 	}
 
 	/** "Sharpness V" ou "Sharpness (general)". */
